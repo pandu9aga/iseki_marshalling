@@ -2,8 +2,9 @@
  * Audio Preload & Offline Cache Manager
  * Menyimpan seluruh audio di IndexedDB client dan mengonversinya menjadi URL blob lokal
  * agar pemutaran suara instan, tanpa jeda download, dan tidak pernah tertinggal.
+ * Otomatis mendeteksi kenaikan cacheVersion untuk me-reset IndexedDB dan mengunduh audio baru.
  */
-(function() {
+(function () {
     window.SoundCache = {
         dbName: 'MarshallingSoundCache',
         dbVersion: 1,
@@ -21,33 +22,58 @@
             'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't',
             'u', 'v', 'w', 'x', 'y', 'z', 'boks'
         ],
-        cacheVersion: '20260917_v2',
+        cacheVersion: '20261119_v5',
+        versionStorageKey: 'MarshallingSoundCache_version',
         themes: ['a', 'b'],
 
-        init: function(baseUrl) {
+        init: function (baseUrl) {
             var self = this;
             self.baseUrl = baseUrl.replace(/\/$/, '') + '/assets/sounds/';
 
+            // Cek apakah versi cache berubah dari yang tersimpan di localStorage browser client
+            var storedVersion = null;
+            try {
+                storedVersion = localStorage.getItem(self.versionStorageKey);
+            } catch (e) { }
+
+            if (storedVersion !== self.cacheVersion) {
+                // Versi baru terdeteksi: Hapus database IndexedDB lama agar audio baru terunduh
+                console.log('[SoundCache] Versi audio baru terdeteksi (' + storedVersion + ' -> ' + self.cacheVersion + '). Mereset cache...');
+                var deleteReq = indexedDB.deleteDatabase(self.dbName);
+                deleteReq.onsuccess = deleteReq.onerror = deleteReq.onblocked = function () {
+                    try {
+                        localStorage.setItem(self.versionStorageKey, self.cacheVersion);
+                    } catch (e) { }
+                    self.openDb();
+                };
+            } else {
+                self.openDb();
+            }
+        },
+
+        openDb: function () {
+            var self = this;
             var request = indexedDB.open(self.dbName, self.dbVersion);
-            request.onupgradeneeded = function(e) {
+
+            request.onupgradeneeded = function (e) {
                 var db = e.target.result;
                 if (!db.objectStoreNames.contains(self.storeName)) {
                     db.createObjectStore(self.storeName);
                 }
             };
 
-            request.onsuccess = function(e) {
+            request.onsuccess = function (e) {
                 self.db = e.target.result;
                 self.loadAllBlobs();
             };
 
-            request.onerror = function(e) {
+            request.onerror = function (e) {
                 console.warn('IndexedDB failed to open, falling back to direct URLs:', e);
                 self.setReady();
             };
         },
 
-        onReady: function(cb) {
+        onReady: function (cb) {
             if (this.isReady) {
                 cb();
             } else {
@@ -55,7 +81,7 @@
             }
         },
 
-        setReady: function() {
+        setReady: function () {
             this.isReady = true;
             while (this.readyCallbacks.length > 0) {
                 var cb = this.readyCallbacks.shift();
@@ -63,11 +89,11 @@
             }
         },
 
-        getCacheKey: function(theme, name) {
+        getCacheKey: function (theme, name) {
             return theme + '_' + name;
         },
 
-        getUrl: function(theme, name) {
+        getUrl: function (theme, name) {
             var key = this.getCacheKey(theme, name);
             if (this.blobUrls[key]) {
                 return this.blobUrls[key];
@@ -76,13 +102,13 @@
             return this.baseUrl + theme + '/' + name + '.mp3';
         },
 
-        loadAllBlobs: function() {
+        loadAllBlobs: function () {
             var self = this;
             var tx = self.db.transaction(self.storeName, 'readonly');
             var store = tx.objectStore(self.storeName);
             var req = store.openCursor();
 
-            req.onsuccess = function(e) {
+            req.onsuccess = function (e) {
                 var cursor = e.target.result;
                 if (cursor) {
                     var key = cursor.key;
@@ -98,16 +124,16 @@
                 }
             };
 
-            req.onerror = function() {
+            req.onerror = function () {
                 self.setReady();
                 self.syncMissingAudios();
             };
         },
 
-        syncMissingAudios: function() {
+        syncMissingAudios: function () {
             var self = this;
-            self.themes.forEach(function(theme) {
-                self.items.forEach(function(item) {
+            self.themes.forEach(function (theme) {
+                self.items.forEach(function (item) {
                     var key = self.getCacheKey(theme, item);
                     if (!self.blobUrls[key]) {
                         self.fetchAndStore(theme, item);
@@ -116,17 +142,17 @@
             });
         },
 
-        fetchAndStore: function(theme, item) {
+        fetchAndStore: function (theme, item) {
             var self = this;
             var url = self.baseUrl + theme + '/' + item + '.mp3?v=' + encodeURIComponent(self.cacheVersion);
             var key = self.getCacheKey(theme, item);
 
             fetch(url)
-                .then(function(res) {
+                .then(function (res) {
                     if (!res.ok) throw new Error('HTTP ' + res.status);
                     return res.blob();
                 })
-                .then(function(blob) {
+                .then(function (blob) {
                     self.blobUrls[key] = URL.createObjectURL(blob);
                     if (self.db) {
                         try {
@@ -137,7 +163,7 @@
                         }
                     }
                 })
-                .catch(function(err) {
+                .catch(function (err) {
                     // Abaikan error download offline sementara
                 });
         }
