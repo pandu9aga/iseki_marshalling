@@ -574,10 +574,11 @@ class RecordController extends Controller
 
         // Mode box: awal box = member ini belum men-scan part apa pun di Area+Box yang sama
         $isBoxStart = false;
+        $isSequenceStart = false;
         $boxLabel = '';
         $boxParts = 0;
+        $isOwner = $record->Id_User == $member->id;
         if ($record->Scan_Order === 'box') {
-            $isOwner = $record->Id_User == $member->id;
             $mine = Record_List::where('Id_Record', $record->Id_Record)
                 ->where('Area', $recordList->Area)->where('Box', $recordList->Box)
                 ->when($isOwner, fn ($q) => $q->whereNull('Assigned_To'), fn ($q) => $q->where('Assigned_To', $member->id));
@@ -585,9 +586,14 @@ class RecordController extends Controller
             $boxParts = (clone $mine)->count();
             $boxLabel = (preg_match('/^(transmisi|sub_engine)_/', $recordList->Area)
                 ? ucwords(str_replace('_', ' ', $recordList->Area)) . ' - ' : '') . 'Box ' . $recordList->Box;
+        } else {
+            $isSequenceStart = !Record_List::where('Id_Record', $record->Id_Record)
+                ->when($isOwner, fn ($q) => $q->whereNull('Assigned_To'), fn ($q) => $q->where('Assigned_To', $member->id))
+                ->whereNotNull('Time_Record')
+                ->exists();
         }
 
-        return view('member.record.record-scan', compact('record', 'recordList', 'isBoxStart', 'boxLabel', 'boxParts'))
+        return view('member.record.record-scan', compact('record', 'recordList', 'isBoxStart', 'isSequenceStart', 'boxLabel', 'boxParts'))
             ->with('isPunished', $member->isPunished())
             ->with('scanOrder', $record->Scan_Order ?? 'sequence');
     }
@@ -634,7 +640,11 @@ class RecordController extends Controller
         $request->validate($rules);
 
         if (!$isEmpty && strtoupper($request->Code_Rack) !== strtoupper($recordList->Code_Rack)) {
-            return redirect()->back()->with('error', 'Code Rack does not match! Expected: ' . $recordList->Code_Rack);
+            $errMsg = 'Code Rack does not match! Expected: ' . $recordList->Code_Rack;
+            if ($request->ajax() || $request->expectsJson()) {
+                return response()->json(['success' => false, 'message' => $errMsg], 422);
+            }
+            return redirect()->back()->with('error', $errMsg);
         }
 
         $updateData = [
@@ -679,23 +689,32 @@ class RecordController extends Controller
             $next = $this->nextPart($record->Id_Record, $member->id, $isOwner);
 
             if ($next) {
-                $redirect = redirect()->route('member.record.scan-part', [$record->Id_Record, $next->Id_Record_List])
-                    ->with('success', 'Part recorded! Proceed to next part.');
-
                 $isTransmisiTransition = ($recordList->Area !== $next->Area &&
                     in_array($recordList->Area, ['transmisi_a', 'transmisi_b']) &&
                     in_array($next->Area, ['transmisi_b', 'transmisi_c']));
 
                 $isSubEngineTransition = ($recordList->Area === 'sub_engine_a' && $next->Area === 'sub_engine_b');
+                $boxTransition = ($isTransmisiTransition || $isSubEngineTransition) && $record->Scan_Order !== 'box';
 
-                if (($isTransmisiTransition || $isSubEngineTransition) && $record->Scan_Order !== 'box') {
+                if ($request->ajax() || $request->expectsJson()) {
+                    return response()->json($this->buildNextPartPayload($record, $next, $boxTransition));
+                }
+
+                $redirect = redirect()->route('member.record.scan-part', [$record->Id_Record, $next->Id_Record_List])
+                    ->with('success', 'Part recorded! Proceed to next part.');
+
+                if ($boxTransition) {
                     $redirect->with('box_transition', true);
                 }
 
                 return $redirect;
             }
 
-            return $this->finishRecord($record, $member);
+            $finishResponse = $this->finishRecord($record, $member);
+            if ($request->ajax() || $request->expectsJson()) {
+                return response()->json(['success' => true, 'done' => true, 'redirect' => $finishResponse->getTargetUrl()]);
+            }
+            return $finishResponse;
         }
 
         if ($recordList->Mode === 'ai' && $request->filled('image_data')) {
@@ -767,24 +786,56 @@ class RecordController extends Controller
         $next = $this->nextPart($record->Id_Record, $member->id, $isOwner);
 
         if ($next) {
-            $redirect = redirect()->route('member.record.scan-part', [$record->Id_Record, $next->Id_Record_List])
-                ->with('success', 'Part recorded! Proceed to next part.');
-
             // Cek apakah ada pergantian sub-area (transmisi_a -> transmisi_b, transmisi_b -> transmisi_c, atau sub_engine_a -> sub_engine_b)
             $isTransmisiTransition = ($recordList->Area !== $next->Area &&
                 in_array($recordList->Area, ['transmisi_a', 'transmisi_b']) &&
                 in_array($next->Area, ['transmisi_b', 'transmisi_c']));
 
             $isSubEngineTransition = ($recordList->Area === 'sub_engine_a' && $next->Area === 'sub_engine_b');
+            $boxTransition = ($isTransmisiTransition || $isSubEngineTransition) && $record->Scan_Order !== 'box';
 
-            if (($isTransmisiTransition || $isSubEngineTransition) && $record->Scan_Order !== 'box') {
+            if ($request->ajax() || $request->expectsJson()) {
+                return response()->json($this->buildNextPartPayload($record, $next, $boxTransition));
+            }
+
+            $redirect = redirect()->route('member.record.scan-part', [$record->Id_Record, $next->Id_Record_List])
+                ->with('success', 'Part recorded! Proceed to next part.');
+
+            if ($boxTransition) {
                 $redirect->with('box_transition', true);
             }
 
             return $redirect;
         }
 
-        return $this->finishRecord($record, $member);
+        $finishResponse = $this->finishRecord($record, $member);
+        if ($request->ajax() || $request->expectsJson()) {
+            return response()->json(['success' => true, 'done' => true, 'redirect' => $finishResponse->getTargetUrl()]);
+        }
+        return $finishResponse;
+    }
+
+    private function buildNextPartPayload($record, $next, bool $boxTransition): array
+    {
+        return [
+            'success' => true,
+            'done' => false,
+            'box_transition' => $boxTransition,
+            'next_url' => route('member.record.scan-part', [$record->Id_Record, $next->Id_Record_List]),
+            'update_url' => route('member.record.update-part', $next->Id_Record_List),
+            'part' => [
+                'Id_Record_List' => $next->Id_Record_List,
+                'Location_Rack' => $next->Location_Rack,
+                'Code_Part' => $next->Code_Part,
+                'Name_Part' => $next->Name_Part,
+                'Code_Rack' => $next->Code_Rack,
+                'Box' => $next->Box,
+                'Qty' => $next->Qty,
+                'Mode' => $next->Mode,
+                'Difference' => $next->Difference,
+                'Area' => $next->Area,
+            ],
+        ];
     }
 
     // Kirim scan ke iseki_efficiency setelah response terkirim agar operator tidak menunggu server eksternal

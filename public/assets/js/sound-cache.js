@@ -22,9 +22,9 @@
             'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't',
             'u', 'v', 'w', 'x', 'y', 'z', 'boks'
         ],
-        cacheVersion: '20261119_v5',
+        cacheVersion: '20261204_v3',
         versionStorageKey: 'MarshallingSoundCache_version',
-        themes: ['a', 'b'],
+        themes: ['a', 'b', 'box'],
 
         init: function (baseUrl) {
             var self = this;
@@ -134,6 +134,10 @@
             var self = this;
             self.themes.forEach(function (theme) {
                 self.items.forEach(function (item) {
+                    // Folder 'box' hanya berisi huruf a-z
+                    if (theme === 'box' && !/^[a-z]$/.test(item)) {
+                        return;
+                    }
                     var key = self.getCacheKey(theme, item);
                     if (!self.blobUrls[key]) {
                         self.fetchAndStore(theme, item);

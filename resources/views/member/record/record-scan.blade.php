@@ -93,10 +93,10 @@
 
         <div class="card mb-3">
             <div class="card-body">
-                <h1 class="text-center text-primary mb-0 rack-big-text"><strong>{{ $recordList->Location_Rack }}</strong></h1>
-                <h5>{{ $recordList->Code_Part }} - {{ $recordList->Name_Part }}</h5>
-                <p class="text-muted mb-0">Code: <strong class="text-primary detail-rack" id="devClickRack">{{ $recordList->Code_Rack }}</strong> | Box: <strong class="text-primary detail-rack">{{ $recordList->Box }}</strong> | Qty: <strong class="text-primary detail-rack">{{ $recordList->Qty }}</strong></p>
-                <p class="text-muted mb-0">Mode: <strong class="text-primary">{{ ucfirst($recordList->Mode) }}</strong> | Pembeda: <strong class="text-primary">{!! str_replace(';', '<br>', $recordList->Difference) !!}</strong></p>
+                <h1 class="text-center text-primary mb-0 rack-big-text"><strong id="partLocationRack">{{ $recordList->Location_Rack }}</strong></h1>
+                <h5 id="partCodeAndName">{{ $recordList->Code_Part }} - {{ $recordList->Name_Part }}</h5>
+                <p class="text-muted mb-0">Code: <strong class="text-primary detail-rack" id="devClickRack">{{ $recordList->Code_Rack }}</strong> | Box: <strong class="text-primary detail-rack" id="partBox">{{ $recordList->Box }}</strong> | Qty: <strong class="text-primary detail-rack" id="partQty">{{ $recordList->Qty }}</strong></p>
+                <p class="text-muted mb-0">Mode: <strong class="text-primary" id="partMode">{{ ucfirst($recordList->Mode) }}</strong> | Pembeda: <strong class="text-primary" id="partDifference">{!! str_replace(';', '<br>', $recordList->Difference) !!}</strong></p>
             </div>
         </div>
 
@@ -280,7 +280,21 @@
 </div>
 @endif
 
-@if(session('box_transition'))
+@if($isSequenceStart ?? false)
+<div class="modal fade" id="sequenceStartModal" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered text-center">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
+            <div class="modal-body py-5 px-4">
+                <div class="text-muted mb-2">Mode Sequence</div>
+                <div class="display-5 fw-bold text-primary mb-3">{{ $record->Sequence_No_Record }}</div>
+                <p class="fw-bold mb-4">Tekan tombol untuk mulai scan part</p>
+                <button type="button" class="btn btn-primary btn-lg w-100 py-3" style="font-size: 28px;" id="sequenceStartBtn">Mulai Scan</button>
+            </div>
+        </div>
+    </div>
+</div>
+@endif
+
 <div class="modal fade" id="boxTransitionModal" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered text-center">
         <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
@@ -300,7 +314,6 @@
         </div>
     </div>
 </div>
-@endif
 @endsection
 
 @section('script')
@@ -317,6 +330,7 @@
     var expectedCodeRack = '{{ $recordList->Code_Rack }}'.toUpperCase();
     var hasBoxTransition = @json(session('box_transition') ? true : false);
     var isBoxStart = @json($isBoxStart);
+    var isSequenceStart = @json($isSequenceStart ?? false);
     var isBoxMode = @json(($scanOrder ?? 'sequence') === 'box');
 
     window.onOpenCvReady = function() { window.cvReady = true; };
@@ -624,8 +638,8 @@
                             loopTimeout = setTimeout(playSequence, 900);
                             return;
                         }
-                        // 3. Bunyikan kode Box langsung (tanpa suara ucapan 'boks')
-                        playCharSounds(boxValue.toLowerCase().split(''), 0, 'b', 1.5, function() {
+                        // 3. Bunyikan kode Box langsung (tanpa suara ucapan 'boks') menggunakan asset folder sounds/box
+                        playCharSounds(boxValue.toLowerCase().split(''), 0, 'box', 1.0, function() {
                             // Repeat loop pemutaran suara kembali ke awal setelah jeda 500ms
                             loopTimeout = setTimeout(function() {
                                 playSequence();
@@ -653,10 +667,13 @@
             $('#scannerRackInput').prop('disabled', true);
             var loopBoxSound = function() {
                 if (!boxStartOpen) return;
-                // "Boks" + kode box (mis. "Boks A"); file sounds/b/boks.mp3
-                playCharSounds(['boks'].concat(boxValue.toLowerCase().split('')), 0, 'b', 1.08, function() {
+                // "Boks" (sounds/b/boks.mp3) + kode box (sounds/box/*.mp3)
+                playCharSounds(['boks'], 0, 'b', 1.08, function() {
                     if (!boxStartOpen) return;
-                    loopTimeout = setTimeout(loopBoxSound, 800);
+                    playCharSounds(boxValue.toLowerCase().split(''), 0, 'box', 1.0, function() {
+                        if (!boxStartOpen) return;
+                        loopTimeout = setTimeout(loopBoxSound, 800);
+                    });
                 });
             };
             boxStartReplay = loopBoxSound;
@@ -669,24 +686,132 @@
                 startModal.hide();
                 startScanCountdown();
             });
+        } else if (isSequenceStart) {
+            var seqModal = new bootstrap.Modal(document.getElementById('sequenceStartModal'));
+            $('#scannerRackInput').prop('disabled', true);
+            seqModal.show();
+            $('#sequenceStartBtn').on('click', function() {
+                seqModal.hide();
+                startScanCountdown();
+            });
         } else if (hasBoxTransition) {
-            var modalEl = new bootstrap.Modal(document.getElementById('boxTransitionModal'));
-            modalEl.show();
+            startBoxTransitionCountdown();
+        } else {
+            if (window.SoundCache && typeof window.SoundCache.onReady === 'function') {
+                window.SoundCache.onReady(function() {
+                    startScanCountdown();
+                });
+            } else {
+                startScanCountdown();
+            }
+        }
+    });
 
-            var timeLeft = 30;
-            var countdownEl = $('#boxCountdown');
-            var transitionInterval = setInterval(function() {
-                timeLeft--;
-                countdownEl.text(timeLeft);
-                if (timeLeft <= 0) {
-                    clearInterval(transitionInterval);
-                    modalEl.hide();
+    function startBoxTransitionCountdown() {
+        var modalEl = new bootstrap.Modal(document.getElementById('boxTransitionModal'));
+        $('#scannerRackInput').prop('disabled', true);
+        modalEl.show();
+
+        var timeLeft = 30;
+        var countdownEl = $('#boxCountdown');
+        countdownEl.text(timeLeft);
+        var transitionInterval = setInterval(function() {
+            timeLeft--;
+            countdownEl.text(timeLeft);
+            if (timeLeft <= 0) {
+                clearInterval(transitionInterval);
+                modalEl.hide();
+                startScanCountdown();
+            }
+        }, 1000);
+    }
+
+    var isSubmittingPart = false;
+    $('#partForm').on('submit', function(e) {
+        e.preventDefault();
+        if (isSubmittingPart) return;
+        isSubmittingPart = true;
+
+        var $form = $(this);
+        stopAllSounds();
+
+        $.ajax({
+            url: $form.attr('action'),
+            method: 'POST',
+            data: $form.serialize(),
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+                'Accept': 'application/json'
+            },
+            success: function(res) {
+                isSubmittingPart = false;
+                if (res.done) {
+                    window.location.href = res.redirect;
+                    return;
+                }
+
+                var p = res.part;
+                if (res.next_url) {
+                    window.history.replaceState(null, '', res.next_url);
+                }
+                if (res.update_url) {
+                    $form.attr('action', res.update_url);
+                }
+
+                // Update tampilan part
+                $('#partLocationRack').text(p.Location_Rack || '');
+                $('#partCodeAndName').text((p.Code_Part || '') + ' - ' + (p.Name_Part || ''));
+                $('#devClickRack').text(p.Code_Rack || '');
+                $('#partBox').text(p.Box || '');
+                $('#partQty').text(p.Qty || 0);
+                $('#partMode').text(p.Mode ? p.Mode.charAt(0).toUpperCase() + p.Mode.slice(1) : '');
+                $('#partDifference').html((p.Difference || '').replace(/;/g, '<br>'));
+
+                // Update variabel JS
+                expectedCodeRack = (p.Code_Rack || '').toUpperCase();
+                window.expectedQty = parseInt(p.Qty || 0, 10);
+                window.currentMode = p.Mode || 'manual';
+                locationValue = p.Location_Rack || '';
+                boxValue = p.Box || '';
+                qtyValue = String(p.Qty || '');
+
+                // Reset form & pertahankan fokus ke input scan Code Rack
+                $('#is_empty_flag').val('0');
+                $('#Code_Rack').val('').removeClass('is-valid is-invalid');
+                $('#Qty_Record').val('');
+                $('#image_data').val('');
+                $('#scannerRackInput').val('');
+
+                if (window.isPunished) {
+                    $('#Qty_Record').prop('disabled', true);
+                    $('#step2Card, #step2CardAI').addClass('scan-locked');
+                    $('#startCountCamera, #countFileUpload').prop('disabled', true);
+                    if (typeof checkFormReady === 'function') checkFormReady();
+                }
+
+                if (res.box_transition) {
+                    startBoxTransitionCountdown();
+                } else {
                     startScanCountdown();
                 }
-            }, 1000);
-        } else {
-            startScanCountdown();
-        }
+            },
+            error: function(xhr) {
+                isSubmittingPart = false;
+                var json = xhr.responseJSON || {};
+                if (json.redirect) {
+                    window.location.href = json.redirect;
+                    return;
+                }
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Gagal',
+                    text: json.message || 'Terjadi kesalahan saat menyimpan data.',
+                    confirmButtonColor: '#F36494'
+                }).then(function() {
+                    $('#scannerRackInput').prop('disabled', false).focus();
+                });
+            }
+        });
     });
 
     function handleRackScan(text) {
