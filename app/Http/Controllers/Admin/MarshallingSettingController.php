@@ -21,7 +21,10 @@ class MarshallingSettingController extends Controller
                 ->rawColumns(['action'])
                 ->make(true);
         }
-        return view('admin.marshalling_settings.index', ['scanOrder' => MarshallingSetting::scanOrder()]);
+        return view('admin.marshalling_settings.index', [
+            'scanOrder' => MarshallingSetting::scanOrder(),
+            'boxOrder' => MarshallingSetting::boxPriorityOrder(),
+        ]);
     }
 
     public function updateDefault(Request $request)
@@ -31,6 +34,30 @@ class MarshallingSettingController extends Controller
         MarshallingSetting::updateOrCreate(['key' => 'scan_order'], ['value' => $request->scan_order]);
 
         return redirect()->back()->with('success', 'Urutan scan default disimpan.');
+    }
+
+    public function updateBoxOrder(Request $request)
+    {
+        $request->validate(['box_order' => 'required|string']);
+
+        $default = range('A', 'Z');
+        $parsed = array_values(array_unique(array_filter(
+            array_map(fn ($c) => strtoupper(trim($c)), explode(',', $request->box_order)),
+            fn ($c) => preg_match('/^[A-Z]$/', $c)
+        )));
+
+        foreach ($default as $letter) {
+            if (!in_array($letter, $parsed, true)) {
+                $parsed[] = $letter;
+            }
+        }
+
+        MarshallingSetting::updateOrCreate(
+            ['key' => 'box_priority_order'],
+            ['value' => implode(',', $parsed)]
+        );
+
+        return redirect()->back()->with('success', 'Urutan prioritas abjad box disimpan.');
     }
 
     public function storeOverride(Request $request)

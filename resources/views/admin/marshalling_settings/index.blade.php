@@ -29,6 +29,35 @@
             </div>
         </div>
 
+        <div class="card mb-3">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">Urutan Prioritas Abjad Box (Mode Per Box)</h5>
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="resetBoxOrderBtn">
+                    <i class="fas fa-undo me-1"></i>Reset A–Z
+                </button>
+            </div>
+            <div class="card-body">
+                <p class="text-muted small mb-2">
+                    Geser (drag &amp; drop) huruf untuk mengatur urutan prioritas box saat mode <strong>Per Box</strong> aktif. Abjad yang tidak ada pada list marshalling tipe traktor tertentu akan otomatis diabaikan.
+                </p>
+                <form action="{{ route('admin.marshalling-settings.box-order') }}" method="POST" id="boxOrderForm">
+                    @csrf
+                    <input type="hidden" name="box_order" id="boxOrderInput" value="{{ implode(',', $boxOrder) }}">
+                    <div id="boxOrderList" class="d-flex flex-wrap gap-2 mb-3">
+                        @foreach($boxOrder as $letter)
+                        <div class="box-order-item badge bg-primary fs-6 px-3 py-2 d-inline-flex align-items-center gap-2"
+                             draggable="true" data-letter="{{ $letter }}"
+                             style="cursor: grab; user-select: none;">
+                            <i class="fas fa-grip-vertical opacity-75" style="font-size: 12px;"></i>
+                            <span>{{ $letter }}</span>
+                        </div>
+                        @endforeach
+                    </div>
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Simpan Urutan Box</button>
+                </form>
+            </div>
+        </div>
+
         <div class="card">
             <div class="card-header"><h5 class="mb-0">Pengecualian per No. Sequence Produksi</h5></div>
             <div class="card-body">
@@ -97,6 +126,54 @@
                     success: function() { table.ajax.reload(); }
                 });
             }
+        });
+
+        // Drag & drop urutan prioritas abjad box (A-Z)
+        var $boxList = $('#boxOrderList');
+        var draggedItem = null;
+
+        function syncBoxOrderInput() {
+            var order = [];
+            $boxList.find('.box-order-item').each(function() {
+                order.push($(this).data('letter'));
+            });
+            $('#boxOrderInput').val(order.join(','));
+        }
+
+        $boxList.on('dragstart', '.box-order-item', function(e) {
+            draggedItem = this;
+            $(this).addClass('opacity-50');
+            e.originalEvent.dataTransfer.effectAllowed = 'move';
+            e.originalEvent.dataTransfer.setData('text/plain', $(this).data('letter'));
+        });
+
+        $boxList.on('dragend', '.box-order-item', function() {
+            $(this).removeClass('opacity-50');
+            draggedItem = null;
+            syncBoxOrderInput();
+        });
+
+        $boxList.on('dragover', '.box-order-item', function(e) {
+            e.preventDefault();
+            if (!draggedItem || draggedItem === this) return;
+            var rect = this.getBoundingClientRect();
+            var isAfter = (e.originalEvent.clientX - rect.left) > (rect.width / 2);
+            if (isAfter) {
+                $(this).after(draggedItem);
+            } else {
+                $(this).before(draggedItem);
+            }
+        });
+
+        $('#resetBoxOrderBtn').on('click', function() {
+            var items = $boxList.find('.box-order-item').get();
+            items.sort(function(a, b) {
+                return $(a).data('letter').localeCompare($(b).data('letter'));
+            });
+            $.each(items, function(_, item) {
+                $boxList.append(item);
+            });
+            syncBoxOrderInput();
         });
     });
 </script>

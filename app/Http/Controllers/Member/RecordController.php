@@ -400,6 +400,17 @@ class RecordController extends Controller
         }
         $marshallings = $query->orderBy($first)->orderBy($second)->get();
 
+        if ($mode === 'box' && $marshallings->isNotEmpty()) {
+            $priority = array_flip(MarshallingSetting::boxPriorityOrder());
+            $areaPriority = count($subAreas) > 1 ? array_flip($subAreas) : null;
+            $marshallings = $marshallings->sortBy(function ($m) use ($priority, $areaPriority) {
+                $areaRank = $areaPriority !== null ? ($areaPriority[$m->Area] ?? 999) : 0;
+                $firstChar = strtoupper(substr(trim((string) $m->Box), 0, 1));
+                $boxRank = $priority[$firstChar] ?? 999;
+                return [$areaRank, $boxRank, (string) $m->Box, (int) $m->Sequence_No];
+            })->values();
+        }
+
         if ($marshallings->isEmpty()) {
             $record->delete();
             return redirect()->back()->with('error', 'No marshalling data found for this area and type.');

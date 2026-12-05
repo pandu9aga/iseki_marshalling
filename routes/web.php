@@ -93,6 +93,7 @@ Route::middleware('auth:admin')->prefix('admin')->name('admin.')->group(function
     Route::resource('map-areas', MapAreaController::class);
     Route::get('marshalling-settings', [MarshallingSettingController::class, 'index'])->name('marshalling-settings.index');
     Route::post('marshalling-settings/default', [MarshallingSettingController::class, 'updateDefault'])->name('marshalling-settings.default');
+    Route::post('marshalling-settings/box-order', [MarshallingSettingController::class, 'updateBoxOrder'])->name('marshalling-settings.box-order');
     Route::post('marshalling-settings/overrides', [MarshallingSettingController::class, 'storeOverride'])->name('marshalling-settings.overrides.store');
     Route::delete('marshalling-settings/overrides/{override}', [MarshallingSettingController::class, 'destroyOverride'])->name('marshalling-settings.overrides.destroy');
     Route::post('member-areas', [MemberAreaController::class, 'store'])->name('member-areas.store');
