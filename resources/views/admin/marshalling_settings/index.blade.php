@@ -43,11 +43,11 @@
                 <form action="{{ route('admin.marshalling-settings.box-order') }}" method="POST" id="boxOrderForm">
                     @csrf
                     <input type="hidden" name="box_order" id="boxOrderInput" value="{{ implode(',', $boxOrder) }}">
-                    <div id="boxOrderList" class="d-flex flex-wrap gap-2 mb-3">
+                    <div id="boxOrderList" style="display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: 8px; margin-bottom: 16px;">
                         @foreach($boxOrder as $letter)
-                        <div class="box-order-item badge bg-primary fs-6 px-3 py-2 d-inline-flex align-items-center gap-2"
+                        <div class="box-order-item bg-primary text-white rounded fw-bold px-3 py-2"
                              draggable="true" data-letter="{{ $letter }}"
-                             style="cursor: grab; user-select: none;">
+                             style="display: inline-flex; align-items: center; gap: 6px; margin: 0; cursor: grab; user-select: none; font-size: 1rem;">
                             <i class="fas fa-grip-vertical opacity-75" style="font-size: 12px;"></i>
                             <span>{{ $letter }}</span>
                         </div>
