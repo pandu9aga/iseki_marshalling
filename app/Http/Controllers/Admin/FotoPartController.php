@@ -3,10 +3,10 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\FotoPart;
 use App\Models\Marshalling;
 use App\Models\Type;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class FotoPartController extends Controller
 {
@@ -64,13 +64,39 @@ class FotoPartController extends Controller
     {
         $type = Type::with('mainType')->findOrFail($type);
 
-        $marshallings = Marshalling::with('fotoPart')
-            ->where('Id_Type', $type->Id_Type)
+        $marshallings = Marshalling::where('Id_Type', $type->Id_Type)
             ->where('Area', $area)
             ->where('Box', $box)
             ->where('marshallings.Is_Active', true)
             ->orderBy('Sequence_No')
             ->get();
+
+        $lookupNames = $marshallings->pluck('Code_Part')
+            ->merge($marshallings->pluck('Code_Rack'))
+            ->filter()
+            ->unique()
+            ->values();
+
+        $recorderPhotos = $lookupNames->isEmpty()
+            ? collect()
+            : DB::connection('recorder')
+                ->table('part_photos')
+                ->whereIn('name', $lookupNames)
+                ->pluck('photo_path', 'name');
+
+        $recorderBaseUrl = request()->getSchemeAndHttpHost() . '/iseki_recorder/public/';
+        $marshallings->each(function ($m) use ($recorderPhotos, $recorderBaseUrl) {
+            $path = $recorderPhotos->get($m->Code_Part) ?? $recorderPhotos->get($m->Code_Rack);
+            if ($path) {
+                $cleanPath = ltrim($path, '/');
+                if (!str_starts_with($cleanPath, 'uploads/')) {
+                    $cleanPath = 'uploads/part-photos/' . $cleanPath;
+                }
+                $m->photo_url = $recorderBaseUrl . $cleanPath;
+            } else {
+                $m->photo_url = null;
+            }
+        });
 
         return view('admin.foto_parts.parts', [
             'type' => $type,

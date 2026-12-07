@@ -48,12 +48,32 @@ class Marshalling extends Model
         return $this->hasMany(Record_List::class, 'Id_Marshalling', 'Id_Marshalling');
     }
 
-    // Foto part dari aplikasi iseki_recorder: route /part-photo/{name} redirect ke file foto (name = Code_Rack)
+    // Foto part dari DB & folder iseki_recorder (tabel part_photos, kolom name = Code_Rack, photo_path = uploads/part-photos/...)
     public function getPhotoUrlAttribute()
     {
-        return $this->Code_Rack
-            ? 'http://192.168.173.201/iseki_recorder/public/part-photo/' . rawurlencode($this->Code_Rack)
-            : null;
+        if (array_key_exists('photo_url', $this->attributes)) {
+            return $this->attributes['photo_url'];
+        }
+
+        if (!$this->Code_Rack) {
+            return null;
+        }
+
+        $path = \Illuminate\Support\Facades\DB::connection('recorder')
+            ->table('part_photos')
+            ->where('name', $this->Code_Rack)
+            ->value('photo_path');
+
+        if (!$path) {
+            return null;
+        }
+
+        $cleanPath = ltrim($path, '/');
+        if (!str_starts_with($cleanPath, 'uploads/')) {
+            $cleanPath = 'uploads/part-photos/' . $cleanPath;
+        }
+
+        return request()->getSchemeAndHttpHost() . '/iseki_recorder/public/' . $cleanPath;
     }
 
     public function fotoPart()

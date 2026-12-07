@@ -144,6 +144,21 @@ return [
             'engine' => null,
         ],
 
+        'recorder' => [
+            'driver' => 'mysql',
+            'host' => env('DB_RECORDER_HOST', '127.0.0.1'),
+            'port' => env('DB_RECORDER_PORT', '3306'),
+            'database' => env('DB_RECORDER_DATABASE', 'iseki_recorder'),
+            'username' => env('DB_RECORDER_USERNAME', 'root'),
+            'password' => env('DB_RECORDER_PASSWORD', ''),
+            'charset' => 'utf8mb4',
+            'collation' => 'utf8mb4_unicode_ci',
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'strict' => true,
+            'engine' => null,
+        ],
+
         'aspro' => [
             'driver' => 'mysql',
             'host' => env('DB_ASPRO_HOST', '127.0.0.1'),
