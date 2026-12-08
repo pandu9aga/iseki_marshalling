@@ -18,7 +18,11 @@
         <div class="page-header d-flex justify-content-between align-items-center flex-wrap gap-2">
             <h4 class="page-title text-primary mb-0">Admin Dashboard</h4>
             <form method="GET" class="d-flex align-items-center gap-2">
-                <input type="date" name="date" class="form-control form-control-sm" value="{{ $date }}" onchange="this.form.submit()">
+                <div class="input-group input-group-sm">
+                    <a href="{{ request()->fullUrlWithQuery(['date' => \Carbon\Carbon::parse($date)->subDay()->format('Y-m-d')]) }}" class="btn btn-outline-primary" title="Hari Sebelumnya">&lt;</a>
+                    <input type="date" name="date" class="form-control form-control-sm" value="{{ $date }}" onchange="this.form.submit()">
+                    <a href="{{ request()->fullUrlWithQuery(['date' => \Carbon\Carbon::parse($date)->addDay()->format('Y-m-d')]) }}" class="btn btn-outline-primary" title="Hari Berikutnya">&gt;</a>
+                </div>
                 <a href="{{ route('admin.dashboard.export', ['date' => $date]) }}" class="btn btn-success btn-sm text-nowrap"><i class="fas fa-file-excel"></i> Export</a>
             </form>
         </div>
@@ -105,55 +109,32 @@
                 </div>
                 <div class="card-body p-2">
                     @foreach($typeGroups as $type => $typeRecords)
+                        @foreach($typeRecords as $record)
                         @php
-                            $totalRecs = $typeRecords->count();
-                            $doneRecs = $typeRecords->filter(fn($r) => $r->recordLists->every(fn($rl) => $rl->Time_Record !== null))->count();
-                            $isComplete = $totalRecs > 0 && $totalRecs == $doneRecs;
-                            $pct = $totalRecs > 0 ? round($doneRecs / $totalRecs * 100) : 0;
-                            $collapseId = 'collapse-' . $area . '-' . $userId . '-' . $loop->index;
+                            $recDone = $record->recordLists->filter(fn($rl) => $rl->Time_Record !== null)->count();
+                            $recTotal = $record->recordLists->count();
+                            $recComplete = $recTotal > 0 && $recDone == $recTotal;
                             
-                            $typeDurationSeconds = $typeRecords->sum('computed_duration');
-                            $typeDurationMinutes = round($typeDurationSeconds / 60);
-                            $typeDurationStr = $typeDurationMinutes . ' Menit';
+                            $recDurationMinutes = round($record->computed_duration / 60);
+                            $recDurationStr = $recDurationMinutes . ' Menit';
                         @endphp
-                        <div class="type-header d-flex align-items-center justify-content-between border-bottom pb-1 mb-1 ps-2" data-bs-toggle="collapse" data-bs-target="#{{ $collapseId }}" style="cursor:pointer;">
-                            <div class="d-flex align-items-center gap-2 flex-grow-1 me-3">
-                                <i class="fas fa-chevron-right fa-xs type-chevron"></i>
-                                <span class="fw-medium small" style="min-width:80px;">{{ $type }}</span>
-                                <div class="progress progress-xs flex-grow-1" style="max-width:150px;">
-                                    <div class="progress-bar {{ $isComplete ? 'bg-success' : 'bg-warning' }}" style="width:{{ $pct }}%"></div>
-                                </div>
-                            </div>
-                            <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                                <span class="badge bg-light text-dark border"><i class="far fa-clock"></i> {{ $typeDurationStr }}</span>
-                                @if($isComplete)
-                                    <span class="badge bg-success">Full</span>
-                                @else
-                                    <span class="badge bg-warning text-dark">On Progress</span>
-                                @endif
-                                <span class="badge bg-secondary">{{ $doneRecs }}/{{ $totalRecs }}</span>
-                            </div>
-                        </div>
-                        <div class="collapse" id="{{ $collapseId }}">
-                            @foreach($typeRecords as $record)
-                            @php
-                                $recDone = $record->recordLists->filter(fn($rl) => $rl->Time_Record !== null)->count();
-                                $recTotal = $record->recordLists->count();
-                                $recComplete = $recTotal > 0 && $recDone == $recTotal;
-                                
-                                $recDurationMinutes = round($record->computed_duration / 60);
-                                $recDurationStr = $recDurationMinutes . ' Menit';
-                            @endphp
-                            <div class="record-row d-flex align-items-center border-bottom py-1 ps-4 pe-2" data-id="{{ $record->Id_Record }}" style="cursor:pointer;">
-                                <span class="small flex-grow-1">{{ $record->Sequence_No_Record }}
-                                    @if($helpersTxt = $record->helpersLabel($names))<small class="text-muted ms-2">Dibantu: {{ $helpersTxt }}</small>@endif
-                                </span>
+                        <div class="record-row d-flex align-items-center justify-content-between border-bottom py-1 px-2" data-id="{{ $record->Id_Record }}" style="cursor:pointer;">
+                            <span class="small" style="flex: 1 1 0; min-width: 0;">
+                                <strong>{{ $record->Sequence_No_Record }}</strong>
+                                <span class="text-muted ms-2">{{ $record->Type }}</span>
+                                @if($helpersTxt = $record->helpersLabel($names))<small class="text-muted ms-2">Dibantu: {{ $helpersTxt }}</small>@endif
+                            </span>
+                            <span class="small text-muted text-center px-2" title="Rata-rata pengambilan per part">
+                                <i class="fas fa-tachometer-alt"></i> {{ $record->formatAvgPartDuration() }}
+                            </span>
+                            <span class="d-flex align-items-center justify-content-end" style="flex: 1 1 0; min-width: 0;">
+                                <span class="badge {{ ($record->Scan_Order ?? 'sequence') === 'box' ? 'bg-info text-dark' : 'bg-secondary' }} me-2">{{ ($record->Scan_Order ?? 'sequence') === 'box' ? 'Box' : 'Daisha' }}</span>
                                 <span class="small text-muted me-3"><i class="far fa-clock"></i> {{ $recDurationStr }}</span>
                                 <span class="small text-muted me-3">{{ $record->Production_Date_Record }}</span>
                                 <span class="badge {{ $recComplete ? 'bg-success' : 'bg-warning text-dark' }}">{{ $recDone }}/{{ $recTotal }}</span>
-                            </div>
-                            @endforeach
+                            </span>
                         </div>
+                        @endforeach
                     @endforeach
                     @if(!empty($helped[$area][$userId]))
                         <div class="fw-medium small border-bottom pb-1 mb-1 ps-2">Membantu</div>
@@ -181,7 +162,7 @@
 </div>
 
 <div class="modal fade" id="recordModal" tabindex="-1">
-    <div class="modal-dialog modal-xl">
+    <div class="modal-dialog modal-fullscreen">
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title">Record Detail</h5>
@@ -225,7 +206,8 @@
                 html += '<strong>Type:</strong> ' + data.Type + '<br>';
                 html += '<strong>Area:</strong> ' + formattedArea + '<br>';
                 html += '<strong>Member:</strong> ' + (data.member ? data.member.nama : '-') + '<br>';
-                html += '<strong>Remark:</strong> ' + (data.Remark ? data.Remark : '-') + '</div>';
+                html += '<strong>Remark:</strong> ' + (data.Remark ? data.Remark : '-') + '<br>';
+                html += '<strong>Rata-rata Pengambilan:</strong> ' + (data.avg_part_duration || '-') + '</div>';
                 html += '<div class="table-responsive"><table class="table table-bordered table-sm" style="font-size:0.75rem;"><thead><tr><th style="white-space:nowrap;">Seq</th><th style="white-space:nowrap;">Code Part</th><th style="white-space:nowrap;">Name Part</th><th style="white-space:nowrap;">Mode</th><th style="white-space:nowrap;">Code<br>Rack</th><th style="white-space:nowrap;">Diff</th><th style="white-space:nowrap;">Location</th><th style="white-space:nowrap;">Box</th><th style="white-space:nowrap;">Qty</th><th style="white-space:nowrap;">Qty<br>Rec</th><th style="white-space:nowrap;">Time<br>Rec</th><th style="white-space:nowrap;">Stat</th></tr></thead><tbody>';
                 data.record_lists.forEach(function(rl) {
                     var statusHtml = '';

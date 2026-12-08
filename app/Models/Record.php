@@ -86,12 +86,10 @@ class Record extends Model
             return 0;
         }
 
-        // Hitung total detik (gunakan timestamp agar aman di semua versi Carbon)
-        $totalSeconds = $lastTime->getTimestamp() - $firstTime->getTimestamp();
+        // Hitung total detik hanya pada jam kerja
+        $totalSeconds = \App\Helpers\WorkingHoursHelper::workingSecondsBetween($firstTime, $lastTime);
 
-        // Kurangi waktu pending (gabungan interval yang tumpang tindih), dipotong ke [firstTime, lastTime].
-        // shortcut: pending yang melewati jam istirahat bisa terkurang dua kali; dan jika helper tetap scan saat pemilik pending,
-        // waktu itu ikut terpotong (perkiraan). Upgrade: hitung durasi per member.
+        // Kurangi waktu pending (hanya pada jam kerja agar tidak double-subtract di luar jam kerja)
         $first = $firstTime->getTimestamp();
         $last = $lastTime->getTimestamp();
         $pendingSeconds = 0;
@@ -103,44 +101,37 @@ class Record extends Model
         foreach ($intervals as [$s, $e]) {
             $s = max($s, $cursor);
             if ($s < $e) {
-                $pendingSeconds += $e - $s;
+                $pendingSeconds += \App\Helpers\WorkingHoursHelper::workingSecondsBetween(
+                    \Carbon\Carbon::createFromTimestamp($s),
+                    \Carbon\Carbon::createFromTimestamp($e)
+                );
                 $cursor = $e;
             }
         }
-        $totalSeconds -= $pendingSeconds;
-        $dayOfWeek = $firstTime->dayOfWeek; // 0=Minggu, 1=Senin, ..., 5=Jumat, 6=Sabtu
 
-        // Definisi jam istirahat
-        $breaks = [
-            ['start' => '10:00:00', 'end' => '10:10:00'],
-            ['start' => '15:00:00', 'end' => '15:10:00'],
-        ];
+        return max(0, $totalSeconds - $pendingSeconds);
+    }
 
-        if ($dayOfWeek == \Carbon\Carbon::FRIDAY) {
-            // Jumat: 11.50 - 13.00 (70 menit)
-            $breaks[] = ['start' => '11:50:00', 'end' => '13:00:00'];
-        } else {
-            // Senin-Kamis: 12.00 - 12.40 (40 menit)
-            $breaks[] = ['start' => '12:00:00', 'end' => '12:40:00'];
+    public function formatAvgPartDuration(): string
+    {
+        $doneCount = $this->recordLists->whereNotNull('Time_Record')->count();
+        if ($doneCount < 2) {
+            return '-';
         }
 
-        $totalDeduction = 0;
-        $dateStr = $firstTime->format('Y-m-d');
-
-        foreach ($breaks as $break) {
-            $breakStart = \Carbon\Carbon::parse($dateStr . ' ' . $break['start']);
-            $breakEnd = \Carbon\Carbon::parse($dateStr . ' ' . $break['end']);
-
-            // Hitung overlap antara [firstTime, lastTime] dan [breakStart, breakEnd]
-            $overlapStartTs = max($firstTime->getTimestamp(), $breakStart->getTimestamp());
-            $overlapEndTs = min($lastTime->getTimestamp(), $breakEnd->getTimestamp());
-
-            if ($overlapStartTs < $overlapEndTs) {
-                $totalDeduction += ($overlapEndTs - $overlapStartTs);
-            }
+        $totalSeconds = $this->calculateDurationSeconds();
+        if ($totalSeconds <= 0) {
+            return '0 dtk/part';
         }
 
-        return max(0, $totalSeconds - $totalDeduction);
+        $avg = (int) round($totalSeconds / $doneCount);
+        if ($avg < 60) {
+            return $avg . ' dtk/part';
+        }
+
+        $mins = intdiv($avg, 60);
+        $secs = $avg % 60;
+        return $secs > 0 ? "{$mins} mnt {$secs} dtk/part" : "{$mins} mnt/part";
     }
 }
 

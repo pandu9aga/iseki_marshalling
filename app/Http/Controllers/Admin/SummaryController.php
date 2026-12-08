@@ -30,7 +30,11 @@ class SummaryController extends Controller
 
         foreach ($groupedByArea as $area => $areaRecords) {
             $groupedByMainType = $areaRecords->groupBy(function ($record) use ($typeMap) {
-                return $typeMap[$record->Type]->mainType->Main_Type ?? 'Belum Dikategorikan';
+                $mainType = $typeMap[$record->Type]->mainType->Main_Type ?? null;
+                if (!$mainType && stripos((string) $record->Type, 'sxg3') !== false) {
+                    return 'SXG3';
+                }
+                return $mainType ?? 'Belum Dikategorikan';
             });
 
             $mainTypesData = [];
@@ -158,7 +162,11 @@ class SummaryController extends Controller
             $startAreaRow = $row;
 
             $groupedByMainType = $areaRecords->groupBy(function ($record) use ($typeMap) {
-                return $typeMap[$record->Type]->mainType->Main_Type ?? 'Belum Dikategorikan';
+                $mainType = $typeMap[$record->Type]->mainType->Main_Type ?? null;
+                if (!$mainType && stripos((string) $record->Type, 'sxg3') !== false) {
+                    return 'SXG3';
+                }
+                return $mainType ?? 'Belum Dikategorikan';
             });
 
             foreach ($groupedByMainType as $mainType => $mainTypeRecords) {

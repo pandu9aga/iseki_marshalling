@@ -46,6 +46,9 @@ class RecordController extends Controller
             if ($request->filled('filter_type')) {
                 $data->where('Type', $request->filter_type);
             }
+            if ($request->filled('filter_scan_order')) {
+                $data->where('Scan_Order', $request->filter_scan_order);
+            }
 
             $canDelete = $this->canDeleteRecord();
 
@@ -68,8 +71,17 @@ class RecordController extends Controller
                     $completed = $row->recordLists->whereNotNull('Time_Record')->count();
                     return "$completed / $total" . ($row->has_pending ? ' <span class="badge bg-warning text-dark">Pending</span>' : '');
                 })
+                ->addColumn('avg_part_time', function ($row) {
+                    return $row->formatAvgPartDuration();
+                })
                 ->editColumn('Area', function($record) {
                     return $record->Area ? ucwords(str_replace('_', ' ', $record->Area)) : '-';
+                })
+                ->addColumn('scan_order_badge', function ($row) {
+                    $isBox = ($row->Scan_Order ?? 'sequence') === 'box';
+                    return $isBox
+                        ? '<span class="badge bg-info text-dark">Box</span>'
+                        : '<span class="badge bg-secondary">Daisha</span>';
                 })
                 ->addColumn('remark', function ($row) {
                     return $row->Remark ? '<span title="'.e($row->Remark).'">'.e(\Illuminate\Support\Str::limit($row->Remark, 40)).'</span>' : '-';
@@ -80,7 +92,7 @@ class RecordController extends Controller
                     }
                     return '-';
                 })
-                ->rawColumns(['member_name', 'status', 'remark', 'action'])
+                ->rawColumns(['member_name', 'status', 'scan_order_badge', 'remark', 'action'])
                 ->make(true);
         }
 
@@ -99,6 +111,7 @@ class RecordController extends Controller
         $names = DB::connection('rifa')->table('employees')
             ->whereIn('id', $record->recordLists->pluck('Assigned_To')->push($record->Id_User)->filter()->unique())->pluck('nama', 'id');
         $record->recordLists->each(fn ($l) => $l->Scanner = $names[$l->Assigned_To ?? $record->Id_User] ?? '-');
+        $record->avg_part_duration = $record->formatAvgPartDuration();
         return response()->json($record);
     }
 

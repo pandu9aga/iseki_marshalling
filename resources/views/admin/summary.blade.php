@@ -18,7 +18,11 @@
             <h4 class="page-title text-primary mb-0">Rangkuman Jam Marshalling</h4>
             <div class="d-flex align-items-center gap-2">
                 <form method="GET" class="mb-0">
-                    <input type="date" name="date" class="form-control form-control-sm" value="{{ $date }}" onchange="this.form.submit()">
+                    <div class="input-group input-group-sm">
+                        <a href="{{ request()->fullUrlWithQuery(['date' => \Carbon\Carbon::parse($date)->subDay()->format('Y-m-d')]) }}" class="btn btn-outline-primary" title="Hari Sebelumnya">&lt;</a>
+                        <input type="date" name="date" class="form-control form-control-sm" value="{{ $date }}" onchange="this.form.submit()">
+                        <a href="{{ request()->fullUrlWithQuery(['date' => \Carbon\Carbon::parse($date)->addDay()->format('Y-m-d')]) }}" class="btn btn-outline-primary" title="Hari Berikutnya">&gt;</a>
+                    </div>
                 </form>
                 <a href="{{ route('admin.summary.export', ['date' => $date]) }}" class="btn btn-sm btn-success">
                     <i class="fas fa-file-excel me-1"></i> Export Excel

@@ -53,6 +53,14 @@
                             @endforeach
                         </select>
                     </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Urutan</label>
+                        <select name="filter_scan_order" class="form-select form-select-sm">
+                            <option value="">All Urutan</option>
+                            <option value="box">Box</option>
+                            <option value="sequence">Daisha</option>
+                        </select>
+                    </div>
                     <div class="col-12">
                         <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-search"></i> Filter</button>
                         <button type="reset" class="btn btn-secondary btn-sm"><i class="fas fa-undo"></i> Reset</button>
@@ -71,9 +79,11 @@
                                 <th>Production Date</th>
                                 <th>Type</th>
                                 <th>Area</th>
+                                <th>Urutan</th>
                                 <th>Member</th>
                                 <th>Time Record</th>
                                 <th>Status</th>
+                                <th>Rata-rata</th>
                                 <th>Remark</th>
                                 @if($canDelete)
                                 <th>Action</th>
@@ -88,7 +98,7 @@
 </div>
 
 <div class="modal fade" id="recordModal" tabindex="-1">
-    <div class="modal-dialog modal-xl">
+    <div class="modal-dialog modal-fullscreen">
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title">Record Detail</h5>
@@ -122,9 +132,11 @@
             { data: 'Production_Date_Record', name: 'Production_Date_Record' },
             { data: 'Type', name: 'Type' },
             { data: 'Area', name: 'Area' },
+            { data: 'scan_order_badge', name: 'Scan_Order', orderable: true, searchable: false },
             { data: 'member_name', name: 'member_name' },
             { data: 'Time_Record', name: 'Time_Record' },
             { data: 'status', name: 'status' },
+            { data: 'avg_part_time', name: 'avg_part_time', orderable: false, searchable: false },
             { data: 'remark', name: 'remark' }
         ];
 
@@ -144,6 +156,7 @@
                     d.filter_member = $('#filterForm [name="filter_member"]').val();
                     d.filter_area = $('#filterForm [name="filter_area"]').val();
                     d.filter_type = $('#filterForm [name="filter_type"]').val();
+                    d.filter_scan_order = $('#filterForm [name="filter_scan_order"]').val();
                 }
             },
             columns: tableColumns,
@@ -201,7 +214,8 @@
             html += '<strong>Type:</strong> ' + data.Type + '<br>';
             html += '<strong>Area:</strong> ' + formattedArea + '<br>';
             html += '<strong>Member:</strong> ' + (data.member ? data.member.nama : '-') + '<br>';
-            html += '<strong>Remark:</strong> ' + (data.Remark ? data.Remark : '-') + '</div>';
+            html += '<strong>Remark:</strong> ' + (data.Remark ? data.Remark : '-') + '<br>';
+            html += '<strong>Rata-rata Pengambilan:</strong> ' + (data.avg_part_duration || '-') + '</div>';
             html += '<div class="table-responsive"><table class="table table-bordered table-sm" style="font-size:0.75rem;"><thead><tr><th style="white-space:nowrap;">Seq</th><th style="white-space:nowrap;">Code Part</th><th style="white-space:nowrap;">Name Part</th><th style="white-space:nowrap;">Mode</th><th style="white-space:nowrap;">Code<br>Rack</th><th style="white-space:nowrap;">Diff</th><th style="white-space:nowrap;">Location</th><th style="white-space:nowrap;">Box</th><th style="white-space:nowrap;">Qty</th><th style="white-space:nowrap;">Qty<br>Rec</th><th style="white-space:nowrap;">Time<br>Rec</th><th style="white-space:nowrap;">Stat</th><th style="white-space:nowrap;">Discan<br>oleh</th></tr></thead><tbody>';
             data.record_lists.forEach(function(rl) {
                 var statusHtml = '';

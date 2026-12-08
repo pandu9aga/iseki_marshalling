@@ -34,9 +34,11 @@
                                 <th>Sequence No</th>
                                 <th>Production Date</th>
                                 <th>Area</th>
+                                <th>Urutan</th>
                                 <th>Time Record</th>
                                 <th>Peran</th>
                                 <th>Status</th>
+                                <th>Rata-rata</th>
                                 <th>Remark</th>
                             </tr>
                         </thead>
@@ -64,9 +66,11 @@
                 { data: 'Sequence_No_Record', name: 'Sequence_No_Record' },
                 { data: 'Production_Date_Record', name: 'Production_Date_Record' },
                 { data: 'Area', name: 'Area' },
+                { data: 'scan_order_badge', name: 'Scan_Order', orderable: false, searchable: false },
                 { data: 'Time_Record', name: 'Time_Record' },
                 { data: 'peran', name: 'peran', orderable: false, searchable: false },
                 { data: 'status', name: 'status', orderable: false, searchable: false },
+                { data: 'avg_part_time', name: 'avg_part_time', orderable: false, searchable: false },
                 { data: 'Remark', name: 'Remark' }
             ]
         });

@@ -49,7 +49,16 @@ class RecordController extends Controller
 
                     return "Helper ($parts part)";
                 })
-                ->rawColumns(['status'])
+                ->addColumn('scan_order_badge', function ($row) {
+                    $isBox = ($row->Scan_Order ?? 'sequence') === 'box';
+                    return $isBox
+                        ? '<span class="badge bg-info text-dark">Box</span>'
+                        : '<span class="badge bg-secondary">Daisha</span>';
+                })
+                ->addColumn('avg_part_time', function ($row) {
+                    return $row->formatAvgPartDuration();
+                })
+                ->rawColumns(['status', 'scan_order_badge'])
                 ->editColumn('Area', function($record) {
                     return $record->Area ? ucwords(str_replace('_', ' ', $record->Area)) : '-';
                 })
@@ -690,9 +699,18 @@ class RecordController extends Controller
                 ];
                 dispatch(function () use ($emptyPayload) {
                     try {
-                        Http::connectTimeout(2)->timeout(3)->post('http://192.168.173.201/iseki_scan/api/marshalling-empty', $emptyPayload);
-                    } catch (\Exception $e) {
-                        // fire-and-forget, ignore errors
+                        $response = Http::connectTimeout(2)->timeout(3)->post('http://192.168.173.201/iseki_scan/api/marshalling-empty', $emptyPayload);
+                        if ($response->failed()) {
+                            \Illuminate\Support\Facades\Log::error('marshalling-empty failed', [
+                                'status' => $response->status(),
+                                'body' => $response->body(),
+                                'payload' => $emptyPayload,
+                            ]);
+                        }
+                    } catch (\Throwable $e) {
+                        \Illuminate\Support\Facades\Log::error('marshalling-empty exception: ' . $e->getMessage(), [
+                            'payload' => $emptyPayload,
+                        ]);
                     }
                 })->afterResponse();
             }
