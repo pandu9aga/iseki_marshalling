@@ -73,6 +73,56 @@
         color: #fff !important;
         border-color: #F36494 !important;
     }
+    .slide-confirm-track {
+        position: relative;
+        width: 100%;
+        height: 52px;
+        background: #fde8ea;
+        border: 2px solid #dc3545;
+        border-radius: 26px;
+        overflow: hidden;
+        user-select: none;
+        -webkit-user-select: none;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .slide-confirm-fill {
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        width: 0;
+        background: rgba(220, 53, 69, 0.2);
+        pointer-events: none;
+    }
+    .slide-confirm-label {
+        color: #dc3545;
+        font-weight: 600;
+        font-size: 15px;
+        pointer-events: none;
+        z-index: 1;
+    }
+    .slide-confirm-thumb {
+        position: absolute;
+        left: 3px;
+        top: 3px;
+        width: 42px;
+        height: 42px;
+        border-radius: 50%;
+        background: #dc3545;
+        color: #fff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: grab;
+        z-index: 2;
+        touch-action: none;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+    }
+    .slide-confirm-thumb:active {
+        cursor: grabbing;
+    }
 </style>
 @endsection
 
@@ -147,10 +197,14 @@
                     </div>
                     <div class="card mb-3">
                         <div class="card-body">
-                            <button type="button" id="btnPartKosong" class="btn btn-outline-danger w-100">
-                                <i class="fas fa-box-open"></i> Part Kosong
-                            </button>
-                            <p class="text-muted mb-0 mt-2 small">Klik jika part ini kosong. Part akan langsung dilaporkan dan dilanjutkan ke part berikutnya.</p>
+                            <div class="slide-confirm-track" id="emptySlideTrack">
+                                <div class="slide-confirm-fill" id="emptySlideFill"></div>
+                                <span class="slide-confirm-label"><i class="fas fa-box-open me-1"></i> Geser untuk Part Kosong &raquo;</span>
+                                <div class="slide-confirm-thumb" id="emptySlideThumb">
+                                    <i class="fas fa-chevron-right"></i>
+                                </div>
+                            </div>
+                            <p class="text-muted mb-0 mt-2 small">Geser penuh ke kanan jika part ini kosong. Part akan langsung dilaporkan dan dilanjutkan ke part berikutnya.</p>
                         </div>
                     </div>
                 </div>
@@ -1072,13 +1126,61 @@
         $('#btnModeUsb').trigger('click');
     });
 
-    $('#btnPartKosong').on('click', function() {
-        stopAllSounds();
-        stopCameraScanner();
-        $('#is_empty_flag').val('1');
-        $('#Qty_Record').val(0);
-        $('#partForm').submit();
-    });
+    // Slide-to-confirm Part Kosong (mencegah terklik tidak sengaja di saku)
+    (function() {
+        var track = document.getElementById('emptySlideTrack');
+        var thumb = document.getElementById('emptySlideThumb');
+        var fill = document.getElementById('emptySlideFill');
+        if (!track || !thumb || !fill) return;
+
+        var dragging = false;
+        var startX = 0;
+        var currentX = 0;
+        var maxSlide = 0;
+
+        function resetSlider(animate) {
+            thumb.style.transition = animate ? 'transform 0.2s ease' : 'none';
+            fill.style.transition = animate ? 'width 0.2s ease' : 'none';
+            thumb.style.transform = 'translateX(0px)';
+            fill.style.width = '0px';
+            currentX = 0;
+        }
+
+        thumb.addEventListener('pointerdown', function(e) {
+            dragging = true;
+            startX = e.clientX;
+            maxSlide = track.clientWidth - thumb.offsetWidth - 8;
+            thumb.style.transition = 'none';
+            fill.style.transition = 'none';
+            thumb.setPointerCapture(e.pointerId);
+        });
+
+        thumb.addEventListener('pointermove', function(e) {
+            if (!dragging) return;
+            var dx = e.clientX - startX;
+            currentX = Math.max(0, Math.min(dx, maxSlide));
+            thumb.style.transform = 'translateX(' + currentX + 'px)';
+            fill.style.width = (currentX + thumb.offsetWidth / 2) + 'px';
+        });
+
+        function endDrag() {
+            if (!dragging) return;
+            dragging = false;
+            if (maxSlide > 0 && currentX >= maxSlide * 0.9) {
+                resetSlider(false);
+                stopAllSounds();
+                stopCameraScanner();
+                $('#is_empty_flag').val('1');
+                $('#Qty_Record').val(0);
+                $('#partForm').submit();
+            } else {
+                resetSlider(true);
+            }
+        }
+
+        thumb.addEventListener('pointerup', endDrag);
+        thumb.addEventListener('pointercancel', endDrag);
+    })();
 
     window.checkFormReady = function() {
         if (!$('#Code_Rack').val()) {
