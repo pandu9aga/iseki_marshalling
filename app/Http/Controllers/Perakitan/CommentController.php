@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Perakitan;
 
 use App\Http\Controllers\Controller;
+use App\Models\MemberPerakitan;
 use App\Models\PartKurang;
 use App\Models\Record;
 use Illuminate\Http\Request;
@@ -117,28 +118,94 @@ class CommentController extends Controller
             ]);
         }
 
-        $records = Record::with(['member', 'partKurangs'])
+        $perakitan = Auth::guard('perakitan')->user();
+        $registrations = $perakitan
+            ? MemberPerakitan::where('nik', $perakitan->nik)->get()
+            : collect();
+
+        $allowedAreas = $registrations->pluck('area')->filter()->unique()->values()->all();
+        $allowedBoxes = $registrations->pluck('box')
+            ->flatMap(fn ($b) => array_map('trim', explode(',', (string) $b)))
+            ->filter()
+            ->map(fn ($b) => strtoupper($b))
+            ->unique()
+            ->values()
+            ->all();
+
+        $query = Record::with(['member', 'partKurangs', 'recordLists'])
             ->where('Sequence_No_Record', $sequenceNo)
-            ->where('Production_Date_Record', $productionDate)
-            ->get();
+            ->where('Production_Date_Record', $productionDate);
+
+        if (!empty($allowedAreas)) {
+            $query->whereIn('Area', $allowedAreas);
+        }
+
+        $records = $query->get();
 
         if ($records->isEmpty()) {
             return response()->json([
                 'found'   => false,
-                'message' => 'Data tidak ditemukan untuk Sequence ' . $sequenceNo . ' & Prod. Date ' . $productionDate,
+                'message' => 'Data tidak ditemukan untuk area Anda pada Sequence ' . $sequenceNo . ' & Prod. Date ' . $productionDate,
                 'records' => [],
             ]);
         }
 
+        // Ambil foto part dari iseki_recorder berdasarkan Code_Rack
+        $allRackCodes = $records->flatMap(fn ($r) => $r->recordLists->pluck('Code_Rack'))
+            ->filter()
+            ->unique()
+            ->values();
+
+        $recorderPhotos = $allRackCodes->isEmpty()
+            ? collect()
+            : DB::connection('recorder')
+                ->table('part_photos')
+                ->whereIn('name', $allRackCodes)
+                ->pluck('photo_path', 'name');
+
+        $recorderBaseUrl = $request->getSchemeAndHttpHost() . '/iseki_recorder/public/';
         $photoBase = '/iseki_rifa/public/photo_employee';
 
-        $data = $records->map(function ($r) use ($photoBase) {
+        $data = $records->map(function ($r) use ($photoBase, $allowedBoxes, $recorderPhotos, $recorderBaseUrl) {
             $memberPhoto = null;
             if ($r->member && $r->member->photo_employee) {
                 $memberPhoto = $photoBase . '/' . $r->member->photo_employee;
             }
 
             $pk = PartKurang::where('id_record', $r->Id_Record)->latest('id')->first();
+
+            $parts = $r->recordLists
+                ->filter(function ($rl) use ($allowedBoxes) {
+                    if (empty($allowedBoxes)) {
+                        return true;
+                    }
+                    return in_array(strtoupper(trim((string) $rl->Box)), $allowedBoxes, true);
+                })
+                ->sortBy('Sequence_No')
+                ->values()
+                ->map(function ($rl) use ($recorderPhotos, $recorderBaseUrl) {
+                    $path = $recorderPhotos->get($rl->Code_Rack);
+                    $photoUrl = null;
+                    if ($path) {
+                        $cleanPath = ltrim($path, '/');
+                        if (!str_starts_with($cleanPath, 'uploads/')) {
+                            $cleanPath = 'uploads/part-photos/' . $cleanPath;
+                        }
+                        $photoUrl = $recorderBaseUrl . $cleanPath;
+                    }
+
+                    return [
+                        'Id_Record_List' => $rl->Id_Record_List,
+                        'Sequence_No'    => $rl->Sequence_No,
+                        'Code_Part'      => $rl->Code_Part,
+                        'Name_Part'      => $rl->Name_Part,
+                        'Code_Rack'      => $rl->Code_Rack,
+                        'Location_Rack'  => $rl->Location_Rack,
+                        'Box'            => $rl->Box,
+                        'Qty'            => $rl->Qty,
+                        'photo_url'      => $photoUrl,
+                    ];
+                });
 
             return [
                 'Id_Record'              => $r->Id_Record,
@@ -156,6 +223,7 @@ class CommentController extends Controller
                 'Category'               => $pk ? $pk->category : null,
                 'Perakitan_Comment_Time' => $pk && $pk->comment_time ? $pk->comment_time->format('d/m/Y H:i') : null,
                 'Perakitan_Comment_Status' => $pk ? $pk->status : null,
+                'parts'                  => $parts,
             ];
         });
 

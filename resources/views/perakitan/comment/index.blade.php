@@ -632,43 +632,34 @@
                 html += '          </div>';
                 html += '        </div>'; // End profile-card-wrapper
 
-                // Comment form (setiap submit input catatan baru)
-                html += '        <form onsubmit="submitComment(event, ' + r.Id_Record + ')">';
-                html += '          <div class="mb-3">';
-                html += '            <label class="form-label fw-bold mb-1"><i class="fas fa-tags me-1 text-primary"></i>Kategori Kendala <span class="text-danger">*</span>:</label>';
+                window.searchedRecordsMap = window.searchedRecordsMap || {};
+                window.searchedRecordsMap[r.Id_Record] = r;
+
+                // Pilih kategori kendala -> langsung tampilkan card list part (tanpa textarea & tombol simpan)
+                html += '          <div class="mb-2">';
+                html += '            <label class="form-label fw-bold mb-1"><i class="fas fa-tags me-1 text-primary"></i>Pilih Kategori Kendala <span class="text-danger">*</span>:</label>';
                 html += '            <div class="row g-1 text-center">';
                 html += '              <div class="col-4">';
-                html += '                <input class="btn-check" type="radio" name="perakitan_category_' + r.Id_Record + '" id="perakitan_cat_kosong_' + r.Id_Record + '" value="kosong" required>';
+                html += '                <input class="btn-check" type="radio" name="perakitan_category_' + r.Id_Record + '" id="perakitan_cat_kosong_' + r.Id_Record + '" value="kosong" onchange="openPartPicker(' + r.Id_Record + ', \'kosong\')">';
                 html += '                <label class="btn btn-outline-danger w-100 fw-bold btn-sm py-2 px-1 text-nowrap" for="perakitan_cat_kosong_' + r.Id_Record + '">';
                 html += '                  <i class="fas fa-times-circle me-1"></i>Kosong';
                 html += '                </label>';
                 html += '              </div>';
                 html += '              <div class="col-4">';
-                html += '                <input class="btn-check" type="radio" name="perakitan_category_' + r.Id_Record + '" id="perakitan_cat_kurang_' + r.Id_Record + '" value="kurang" checked required>';
+                html += '                <input class="btn-check" type="radio" name="perakitan_category_' + r.Id_Record + '" id="perakitan_cat_kurang_' + r.Id_Record + '" value="kurang" onchange="openPartPicker(' + r.Id_Record + ', \'kurang\')">';
                 html += '                <label class="btn btn-outline-warning text-dark w-100 fw-bold btn-sm py-2 px-1 text-nowrap" for="perakitan_cat_kurang_' + r.Id_Record + '">';
                 html += '                  <i class="fas fa-minus-circle me-1"></i>Kurang';
                 html += '                </label>';
                 html += '              </div>';
                 html += '              <div class="col-4">';
-                html += '                <input class="btn-check" type="radio" name="perakitan_category_' + r.Id_Record + '" id="perakitan_cat_salah_' + r.Id_Record + '" value="salah" required>';
+                html += '                <input class="btn-check" type="radio" name="perakitan_category_' + r.Id_Record + '" id="perakitan_cat_salah_' + r.Id_Record + '" value="salah" onchange="openPartPicker(' + r.Id_Record + ', \'salah\')">';
                 html += '                <label class="btn btn-outline-purple w-100 fw-bold btn-sm py-2 px-1 text-nowrap" for="perakitan_cat_salah_' + r.Id_Record + '">';
                 html += '                  <i class="fas fa-exclamation-triangle me-1"></i>Salah';
                 html += '                </label>';
                 html += '              </div>';
                 html += '            </div>';
                 html += '          </div>';
-                html += '          <div class="mb-2">';
-                html += '            <label class="form-label fw-bold"><i class="fas fa-pen me-1"></i>Input Catatan Part Kurang (' + escHtml(r.Area_Label) + ') <span class="text-danger">*</span>:</label>';
-                html += '            <textarea id="commentInput_' + r.Id_Record + '" class="form-control" rows="2" placeholder="Tuliskan part apa yang kosong/kurang/salah di area ' + escHtml(r.Area_Label) + '..." required></textarea>';
-                html += '            <div class="invalid-feedback">Catatan part kurang wajib diisi.</div>';
-                html += '          </div>';
-                html += '          <div class="d-flex justify-content-between align-items-center">';
-                html += '            <small class="text-muted"><i class="fas fa-info-circle me-1"></i>Area ' + escHtml(r.Area_Label) + '</small>';
-                html += '            <button type="submit" id="submitBtn_' + r.Id_Record + '" class="btn btn-primary btn-sm px-3 fw-bold">';
-                html += '              <i class="fas fa-save me-1"></i>Simpan';
-                html += '            </button>';
-                html += '          </div>';
-                html += '        </form>';
+                html += '          <div id="partPickerWrap_' + r.Id_Record + '" class="mt-2"></div>';
 
                 if (isMultiple) {
                     html += '      </div>'; // End carousel-item
@@ -731,6 +722,178 @@
             $('#resultArea').html(
                 '<div class="alert alert-danger text-center"><i class="fas fa-times-circle fa-2x mb-2"></i><p class="mb-0">Terjadi kesalahan saat mencari data.</p></div>'
             ).fadeIn(200);
+        });
+    }
+
+    window.wrongPartSelection = {};
+
+    function formatPartDetail(p) {
+        return p.Code_Part + ' - ' + p.Name_Part + ' (Lok: ' + (p.Location_Rack || '-') + ', Rak: ' + p.Code_Rack + ', Box: ' + p.Box + ')';
+    }
+
+    function openPartPicker(recordId, category) {
+        var r = (window.searchedRecordsMap || {})[recordId];
+        var $wrap = $('#partPickerWrap_' + recordId);
+        if (!r) return;
+
+        window.wrongPartSelection[recordId] = null;
+        var parts = r.parts || [];
+        if (parts.length === 0) {
+            $wrap.html('<div class="alert alert-warning mb-0 py-2 small">Tidak ada part untuk box Anda pada record ini.</div>');
+            return;
+        }
+
+        var banner = '';
+        if (category === 'kosong') {
+            banner = '<div class="alert alert-danger py-2 small mb-2">Klik card part yang <strong>KOSONG</strong> untuk langsung menyimpan (jumlah otomatis sesuai list).</div>';
+        } else if (category === 'kurang') {
+            banner = '<div class="alert alert-warning py-2 small mb-2">Klik card part yang <strong>KURANG</strong>, lalu masukkan jumlah kekurangannya.</div>';
+        } else if (category === 'salah') {
+            banner = '<div id="salahBanner_' + recordId + '" class="alert alert-info py-2 small mb-2">Langkah 1: Pilih card part yang <strong>SALAH</strong> (yang diterima).</div>';
+        }
+
+        var cards = '<div class="row g-2" style="max-height: 420px; overflow-y: auto;">';
+        parts.forEach(function(p, idx) {
+            var imgHtml = p.photo_url
+                ? '<img src="' + escHtml(p.photo_url) + '" alt="' + escHtml(p.Code_Rack) + '" style="width:100%;height:110px;object-fit:cover;" onerror="this.outerHTML=\'<div class=\\\'d-flex align-items-center justify-content-center bg-light text-muted\\\' style=\\\'height:110px;\\\'><i class=\\\'fas fa-image fa-lg\\\'></i></div>\'">'
+                : '<div class="d-flex align-items-center justify-content-center bg-light text-muted" style="height:110px;"><i class="fas fa-image fa-lg"></i></div>';
+
+            cards += '<div class="col-6 col-md-4">';
+            cards += '  <div class="card h-100 border part-picker-card" style="cursor:pointer;" onclick="handlePartCardClick(' + recordId + ', \'' + category + '\', ' + idx + ')">';
+            cards += '    ' + imgHtml;
+            cards += '    <div class="card-body p-2">';
+            cards += '      <div class="fw-bold text-primary small">' + escHtml(p.Location_Rack || '-') + ' <span class="text-muted fw-normal">(' + escHtml(p.Code_Rack) + ')</span></div>';
+            cards += '      <div class="small text-dark text-truncate" title="' + escHtml(p.Name_Part) + '">' + escHtml(p.Name_Part) + '</div>';
+            cards += '      <div class="text-muted" style="font-size:11px;">' + escHtml(p.Code_Part) + '</div>';
+            cards += '      <div class="mt-1"><span class="badge bg-secondary">Box ' + escHtml(p.Box) + '</span> <span class="badge bg-info text-dark">Qty ' + p.Qty + '</span></div>';
+            cards += '    </div>';
+            cards += '  </div>';
+            cards += '</div>';
+        });
+        cards += '</div>';
+
+        $wrap.html(banner + cards);
+    }
+
+    function handlePartCardClick(recordId, category, partIdx) {
+        var r = (window.searchedRecordsMap || {})[recordId];
+        if (!r || !r.parts || !r.parts[partIdx]) return;
+        var p = r.parts[partIdx];
+        var detail = formatPartDetail(p);
+
+        if (category === 'kosong') {
+            var comment = detail + ' - Qty: ' + p.Qty;
+            sendCommentAjax(recordId, category, comment);
+            return;
+        }
+
+        if (category === 'kurang') {
+            Swal.fire({
+                title: 'Jumlah Kekurangan',
+                text: detail + ' (Qty List: ' + p.Qty + ')',
+                input: 'number',
+                inputAttributes: { min: 1, max: p.Qty, step: 1, required: true },
+                inputValue: '',
+                showCancelButton: true,
+                confirmButtonText: 'Simpan',
+                cancelButtonText: 'Batal',
+                confirmButtonColor: '#F36494',
+                inputValidator: function(val) {
+                    var n = parseInt(val, 10);
+                    if (!n || n < 1) return 'Masukkan jumlah kekurangan minimal 1';
+                    if (n > p.Qty) return 'Maksimal ' + p.Qty;
+                }
+            }).then(function(result) {
+                if (result.isConfirmed) {
+                    var qtyKurang = parseInt(result.value, 10);
+                    var comment = detail + ' (' + qtyKurang + ' dari ' + p.Qty + ')';
+                    sendCommentAjax(recordId, category, comment);
+                }
+            });
+            return;
+        }
+
+        if (category === 'salah') {
+            var wrongPart = window.wrongPartSelection[recordId];
+            if (!wrongPart) {
+                window.wrongPartSelection[recordId] = p;
+                $('#salahBanner_' + recordId)
+                    .removeClass('alert-info')
+                    .addClass('alert-primary')
+                    .html('Part Salah dipilih: <strong>' + escHtml(p.Code_Rack) + '</strong>. Langkah 2: Pilih card part yang <strong>BENAR</strong> (yang seharusnya).');
+                return;
+            }
+            if (wrongPart.Id_Record_List === p.Id_Record_List) {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Part Sama',
+                    text: 'Part yang benar tidak boleh sama dengan part yang salah. Silakan pilih part lain.',
+                    confirmButtonColor: '#F36494'
+                });
+                return;
+            }
+            var comment = 'Diterima: ' + formatPartDetail(wrongPart) + ' | Seharusnya: ' + detail;
+            Swal.fire({
+                icon: 'question',
+                title: 'Konfirmasi Part Salah',
+                html: '<div class="text-start small">' +
+                    '<div class="mb-2"><span class="badge bg-danger">Part Salah (Diterima)</span><br><strong>' + escHtml(formatPartDetail(wrongPart)) + '</strong></div>' +
+                    '<div><span class="badge bg-success">Part Benar (Seharusnya)</span><br><strong>' + escHtml(detail) + '</strong></div>' +
+                    '</div>',
+                showCancelButton: true,
+                showDenyButton: true,
+                confirmButtonText: 'Simpan',
+                denyButtonText: 'Reset Pilihan',
+                cancelButtonText: 'Ganti Part Benar',
+                confirmButtonColor: '#F36494',
+                denyButtonColor: '#6c757d'
+            }).then(function(result) {
+                if (result.isConfirmed) {
+                    sendCommentAjax(recordId, category, comment);
+                } else if (result.isDenied) {
+                    window.wrongPartSelection[recordId] = null;
+                    $('#salahBanner_' + recordId)
+                        .removeClass('alert-primary')
+                        .addClass('alert-info')
+                        .html('Langkah 1: Pilih card part yang <strong>SALAH</strong> (yang diterima).');
+                }
+            });
+        }
+    }
+
+    function sendCommentAjax(recordId, category, comment) {
+        $.ajax({
+            url: '{{ url("perakitan/comment") }}/' + recordId + '/store',
+            type: 'POST',
+            data: {
+                _token: '{{ csrf_token() }}',
+                comment: comment,
+                category: category
+            },
+            success: function(res) {
+                if (res.success) {
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'Berhasil',
+                        text: 'Catatan part kurang berhasil disimpan.',
+                        timer: 1500,
+                        showConfirmButton: false
+                    });
+
+                    $('#resultArea').slideUp(250, function() {
+                        $(this).empty();
+                    });
+
+                    $('#sequence_no').val('');
+                    $('#production_date').val('');
+                    $('#type').val('');
+                    if (typeof fetchMyListPage === 'function') fetchMyListPage(1, false);
+                }
+            },
+            error: function(xhr) {
+                var msg = (xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'Gagal menyimpan catatan.';
+                Swal.fire({ icon: 'error', title: 'Gagal', text: msg, confirmButtonColor: '#F36494' });
+            }
         });
     }
 
