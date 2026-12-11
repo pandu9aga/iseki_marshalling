@@ -15,22 +15,7 @@ class DashboardController extends Controller
     public function index(Request $request)
     {
         $date = $request->date ?: now()->format('Y-m-d');
-        $today = now()->format('Y-m-d');
-
-        $query = Record::with(['recordLists', 'member', 'pendings']);
-
-        if ($date == $today) {
-            $query->where(function ($q) use ($date) {
-                $q->whereDate('Time_Record', $date)
-                  ->orWhereHas('recordLists', function ($q2) {
-                      $q2->whereNull('Time_Record');
-                  });
-            });
-        } else {
-            $query->whereDate('Time_Record', $date);
-        }
-
-        $allRecords = $query->get();
+        $allRecords = $this->queryRecordsForDate($date)->get();
 
         // Calculate duration for each record
         $allRecords->each(function ($record) {
@@ -102,25 +87,36 @@ class DashboardController extends Controller
         ));
     }
 
+    private function queryRecordsForDate(string $date)
+    {
+        $today = now()->format('Y-m-d');
+        $query = Record::with(['recordLists', 'member', 'pendings']);
+
+        $matchesLastPartDate = function ($q) use ($date) {
+            $q->whereRaw(
+                'DATE((SELECT MAX(rl.Time_Record) FROM record_lists rl WHERE rl.Id_Record = records.Id_Record)) = ?',
+                [$date]
+            );
+        };
+
+        if ($date === $today) {
+            $query->where(function ($q) use ($matchesLastPartDate) {
+                $matchesLastPartDate($q);
+                $q->orWhereHas('recordLists', function ($q2) {
+                    $q2->whereNull('Time_Record');
+                });
+            });
+        } else {
+            $matchesLastPartDate($query);
+        }
+
+        return $query;
+    }
+
     public function export(Request $request)
     {
         $date = $request->date ?: now()->format('Y-m-d');
-        $today = now()->format('Y-m-d');
-
-        $query = Record::with(['recordLists', 'member', 'pendings']);
-
-        if ($date == $today) {
-            $query->where(function ($q) use ($date) {
-                $q->whereDate('Time_Record', $date)
-                  ->orWhereHas('recordLists', function ($q2) {
-                      $q2->whereNull('Time_Record');
-                  });
-            });
-        } else {
-            $query->whereDate('Time_Record', $date);
-        }
-
-        $records = $query->get()
+        $records = $this->queryRecordsForDate($date)->get()
             ->filter(fn($r) => $r->recordLists->every(fn($rl) => $rl->Time_Record !== null))
             ->groupBy('Id_User')
             ->map(function ($userRecords) {
