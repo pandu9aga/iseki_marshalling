@@ -546,8 +546,7 @@
 
                 const area = $(this).val();
 
-                const boxes =
-                    validAreas[area] || [];
+                const boxes = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 
                 const boxSelect =
                     $('#boxInput');
@@ -687,8 +686,7 @@
                 const area =
                     $(this).val();
 
-                const boxes =
-                    validAreas[area] || [];
+                const boxes = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 
                 const boxSelect =
                     $('#editBoxInput');

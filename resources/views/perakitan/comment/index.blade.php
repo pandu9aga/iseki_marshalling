@@ -728,7 +728,7 @@
     window.wrongPartSelection = {};
 
     function formatPartDetail(p) {
-        return p.Code_Part + ' - ' + p.Name_Part + ' (Lok: ' + (p.Location_Rack || '-') + ', Rak: ' + p.Code_Rack + ', Box: ' + p.Box + ')';
+        return (p.Location_Rack || '-') + ', ' + p.Code_Rack + ', Box: ' + p.Box;
     }
 
     function openPartPicker(recordId, category) {
@@ -749,7 +749,7 @@
         } else if (category === 'kurang') {
             banner = '<div class="alert alert-warning py-2 small mb-2">Klik card part yang <strong>KURANG</strong>, lalu masukkan jumlah kekurangannya.</div>';
         } else if (category === 'salah') {
-            banner = '<div id="salahBanner_' + recordId + '" class="alert alert-info py-2 small mb-2">Langkah 1: Pilih card part yang <strong>SALAH</strong> (yang diterima).</div>';
+            banner = '<div class="alert alert-info py-2 small mb-2">Klik card part yang <strong>BENAR</strong> (yang seharusnya) untuk langsung menyimpan (jumlah otomatis sesuai list).</div>';
         }
 
         var cards = '<div class="row g-2" style="max-height: 420px; overflow-y: auto;">';
@@ -782,7 +782,7 @@
         var detail = formatPartDetail(p);
 
         if (category === 'kosong') {
-            var comment = detail + ' - Qty: ' + p.Qty;
+            var comment = detail + ', Qty: ' + p.Qty;
             sendCommentAjax(recordId, category, comment);
             return;
         }
@@ -806,7 +806,7 @@
             }).then(function(result) {
                 if (result.isConfirmed) {
                     var qtyKurang = parseInt(result.value, 10);
-                    var comment = detail + ' (' + qtyKurang + ' dari ' + p.Qty + ')';
+                    var comment = detail + ', Qty: ' + qtyKurang;
                     sendCommentAjax(recordId, category, comment);
                 }
             });
@@ -814,50 +814,9 @@
         }
 
         if (category === 'salah') {
-            var wrongPart = window.wrongPartSelection[recordId];
-            if (!wrongPart) {
-                window.wrongPartSelection[recordId] = p;
-                $('#salahBanner_' + recordId)
-                    .removeClass('alert-info')
-                    .addClass('alert-primary')
-                    .html('Part Salah dipilih: <strong>' + escHtml(p.Code_Rack) + '</strong>. Langkah 2: Pilih card part yang <strong>BENAR</strong> (yang seharusnya).');
-                return;
-            }
-            if (wrongPart.Id_Record_List === p.Id_Record_List) {
-                Swal.fire({
-                    icon: 'warning',
-                    title: 'Part Sama',
-                    text: 'Part yang benar tidak boleh sama dengan part yang salah. Silakan pilih part lain.',
-                    confirmButtonColor: '#F36494'
-                });
-                return;
-            }
-            var comment = 'Diterima: ' + formatPartDetail(wrongPart) + ' | Seharusnya: ' + detail;
-            Swal.fire({
-                icon: 'question',
-                title: 'Konfirmasi Part Salah',
-                html: '<div class="text-start small">' +
-                    '<div class="mb-2"><span class="badge bg-danger">Part Salah (Diterima)</span><br><strong>' + escHtml(formatPartDetail(wrongPart)) + '</strong></div>' +
-                    '<div><span class="badge bg-success">Part Benar (Seharusnya)</span><br><strong>' + escHtml(detail) + '</strong></div>' +
-                    '</div>',
-                showCancelButton: true,
-                showDenyButton: true,
-                confirmButtonText: 'Simpan',
-                denyButtonText: 'Reset Pilihan',
-                cancelButtonText: 'Ganti Part Benar',
-                confirmButtonColor: '#F36494',
-                denyButtonColor: '#6c757d'
-            }).then(function(result) {
-                if (result.isConfirmed) {
-                    sendCommentAjax(recordId, category, comment);
-                } else if (result.isDenied) {
-                    window.wrongPartSelection[recordId] = null;
-                    $('#salahBanner_' + recordId)
-                        .removeClass('alert-primary')
-                        .addClass('alert-info')
-                        .html('Langkah 1: Pilih card part yang <strong>SALAH</strong> (yang diterima).');
-                }
-            });
+            var comment = detail + ', Qty: ' + p.Qty;
+            sendCommentAjax(recordId, category, comment);
+            return;
         }
     }
 
@@ -1048,7 +1007,7 @@
                 
                 // Header baris card: Seq, Type, Area, Category & Status
                 html += '  <div class="d-flex flex-wrap justify-content-between align-items-center border-bottom pb-2 mb-2 gap-2">';
-                html += '    <div class="d-flex align-items-center gap-2">';
+                html += '    <div class="d-flex flex-wrap align-items-center gap-2">';
                 html += '      <span class="badge bg-dark fs-6">Seq ' + escHtml(item.Sequence_No) + '</span>';
                 html += '      <span class="badge bg-info text-dark">' + escHtml(item.Type) + '</span>';
                 html += '      <span class="badge bg-primary">' + escHtml(item.Area_Label) + '</span>';
@@ -1184,5 +1143,3 @@
     }
 </script>
 @endsection
-
-

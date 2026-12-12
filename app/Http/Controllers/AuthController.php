@@ -16,10 +16,10 @@ class AuthController extends Controller
             return redirect()->route('member.record.create');
         }
         if (Auth::guard('perakitan')->check()) {
-            return redirect()->route('perakitan.dashboard');
+            return redirect()->route('perakitan.comment.index');
         }
         if (Auth::guard('perakitan')->check()) {
-            return redirect()->route('perakitan.dashboard');
+            return redirect()->route('perakitan.comment.index');
         }
         return view('auth.login');
     }
@@ -114,7 +114,7 @@ class AuthController extends Controller
             $this->clearPreviousAuth($request);
             Auth::guard('perakitan')->login($perakitan);
             $request->session()->regenerate();
-            return redirect()->route('perakitan.dashboard');
+            return redirect()->route('perakitan.comment.index');
         }
 
         return back()

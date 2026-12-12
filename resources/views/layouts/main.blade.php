@@ -331,28 +331,16 @@
                         @endif
 
                         @if(Auth::guard('perakitan')->check())
-                        <li class="nav-item {{ request()->routeIs('perakitan.dashboard') ? 'active' : '' }}">
-                            <a href="{{ route('perakitan.dashboard') }}">
-                                <i class="fas fa-tachometer-alt"></i>
-                                <p class="{{ request()->routeIs('perakitan.dashboard') ? 'text-primary' : '' }}">Dashboard</p>
-                            </a>
-                        </li>
-                        <li class="nav-item {{ request()->routeIs('perakitan.kanban.*') ? 'active' : '' }}">
-                            <a href="{{ route('perakitan.kanban.index') }}">
-                                <i class="fas fa-qrcode"></i>
-                                <p class="{{ request()->routeIs('perakitan.kanban.*') ? 'text-primary' : '' }}">Scan Kanban</p>
+                        <li class="nav-item {{ request()->routeIs('perakitan.comment.*') ? 'active' : '' }}">
+                            <a href="{{ route('perakitan.comment.index') }}">
+                                <i class="fas fa-comment-dots"></i>
+                                <p class="{{ request()->routeIs('perakitan.comment.*') ? 'text-primary' : '' }}">Part Kurang</p>
                             </a>
                         </li>
                         <li class="nav-item {{ request()->routeIs('perakitan.prosedur.*') ? 'active' : '' }}">
                             <a href="{{ route('perakitan.prosedur.index') }}">
                                 <i class="fas fa-file-pdf"></i>
                                 <p class="{{ request()->routeIs('perakitan.prosedur.*') ? 'text-primary' : '' }}">Prosedur</p>
-                            </a>
-                        </li>
-                        <li class="nav-item {{ request()->routeIs('perakitan.comment.*') ? 'active' : '' }}">
-                            <a href="{{ route('perakitan.comment.index') }}">
-                                <i class="fas fa-comment-dots"></i>
-                                <p class="{{ request()->routeIs('perakitan.comment.*') ? 'text-primary' : '' }}">Part Kurang</p>
                             </a>
                         </li>
                         @endif
