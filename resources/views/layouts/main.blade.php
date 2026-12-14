@@ -120,11 +120,14 @@
         /* Floating Toast Alert Part Kurang */
         #partKurangToastContainer {
             position: fixed;
-            top: 80px;
-            right: 24px;
-            z-index: 99999;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 99998;
             width: 360px;
             max-width: calc(100vw - 36px);
+            max-height: calc(100vh - 120px);
+            overflow-y: auto;
             pointer-events: none;
             display: flex;
             flex-direction: column;
@@ -500,6 +503,35 @@
     <!-- Container Toast Notifikasi Part Kurang Realtime -->
     <div id="partKurangToastContainer"></div>
 
+    <!-- Modal Scan QR NIK Member Perakitan untuk Terima Part Kurang -->
+    <div class="modal fade" id="scanPerakitanNikModal" tabindex="-1" data-bs-backdrop="static" style="z-index: 99999;">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-success text-white">
+                    <h5 class="modal-title"><i class="fas fa-qrcode me-2"></i>Scan QR NIK Member Perakitan</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="btn-group btn-group-sm w-100 mb-3" role="group">
+                        <button type="button" class="btn btn-outline-success active" id="pkBtnModeScanner">
+                            <i class="fas fa-barcode me-1"></i>Scanner
+                        </button>
+                        <button type="button" class="btn btn-outline-success" id="pkBtnModeCamera">
+                            <i class="fas fa-camera me-1"></i>Kamera
+                        </button>
+                    </div>
+                    <div id="pkScannerBox">
+                        <input type="text" id="pkNikScannerInput" class="form-control text-center fw-bold" placeholder="Arahkan scanner ke QR NIK Perakitan..." autocomplete="off" onpaste="return false;">
+                        <small class="text-muted d-block mt-1 text-center">Hanya menerima input dari scanner (tidak bisa ketik manual).</small>
+                    </div>
+                    <div id="pkCameraBox" class="d-none">
+                        <div id="pkCameraReader" style="width: 100%; border-radius: 8px; overflow: hidden;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script>
         (function() {
             function escapeHtml(str) {
@@ -510,6 +542,20 @@
                     .replace(/>/g, '&gt;')
                     .replace(/"/g, '&quot;')
                     .replace(/'/g, '&#039;');
+            }
+
+            window.pkInitialPollDone = false;
+            var pkInitialCallbacks = [];
+            window.onPkInitialPollReady = function(cb) {
+                if (window.pkInitialPollDone) { cb(); }
+                else { pkInitialCallbacks.push(cb); }
+            };
+            function markPkInitialPollDone() {
+                if (window.pkInitialPollDone) return;
+                window.pkInitialPollDone = true;
+                while (pkInitialCallbacks.length > 0) {
+                    try { pkInitialCallbacks.shift()(); } catch (e) {}
+                }
             }
 
             function pollPartKurangNotifications() {
@@ -535,6 +581,8 @@
                                     catBadge = '<span class="badge bg-danger text-white"><i class="fas fa-times-circle me-1"></i>Kosong</span>';
                                 } else if (cat === 'salah') {
                                     catBadge = '<span class="badge text-white" style="background-color: #6f42c1;"><i class="fas fa-exclamation-circle me-1"></i>Salah</span>';
+                                } else if (cat === 'ng') {
+                                    catBadge = '<span class="badge bg-dark text-white"><i class="fas fa-ban me-1"></i>NG</span>';
                                 } else {
                                     catBadge = '<span class="badge bg-warning text-dark"><i class="fas fa-exclamation-triangle me-1"></i>Kurang</span>';
                                 }
@@ -546,7 +594,6 @@
                                     '      ' + catBadge +
                                     '      <small class="text-muted fw-bold">' + escapeHtml(item.sequence_no) + ' (' + escapeHtml(item.area) + ')</small>' +
                                     '    </div>' +
-                                    '    <button type="button" class="btn-close btn-sm ms-2" title="Tutup Notifikasi" data-id="' + item.id + '" style="font-size: 0.75rem;"></button>' +
                                     '  </div>' +
                                     '  <div class="part-kurang-toast-body">' +
                                     '    <div class="d-flex align-items-center mb-1 text-dark">' +
@@ -557,6 +604,9 @@
                                     '      </div>' +
                                     '    </div>' +
                                     '    <div class="comment-text">' + escapeHtml(item.comment) + '</div>' +
+                                    '    <button type="button" class="btn btn-success btn-sm w-100 mt-2 fw-bold btn-scan-receive-pk" data-id="' + item.id + '">' +
+                                    '      <i class="fas fa-qrcode me-1"></i>Scan QR NIK Terima' +
+                                    '    </button>' +
                                     '  </div>' +
                                     '</div>';
 
@@ -571,8 +621,28 @@
                                 $(this).fadeOut(300, function() { $(this).remove(); });
                             }
                         });
+
+                        // Kelola suara notifikasi part kurang (pause suara marshalling jika ada notif aktif)
+                        if (res.notifications.length > 0) {
+                            window.hasActivePartKurangNotif = true;
+                            if (typeof window.pauseMarshallingSound === 'function') {
+                                window.pauseMarshallingSound();
+                            }
+                            var firstNotif = res.notifications[0];
+                            if (activePkSoundId !== firstNotif.id) {
+                                startPkNotifSound(firstNotif);
+                            }
+                        } else {
+                            stopPkNotifSound();
+                            window.hasActivePartKurangNotif = false;
+                            if (typeof window.resumeMarshallingSound === 'function') {
+                                window.resumeMarshallingSound();
+                            }
+                        }
+                        markPkInitialPollDone();
                     },
                     error: function(err) {
+                        markPkInitialPollDone();
                         console.warn('Gagal memuat notifikasi part kurang:', err);
                     }
                 });
@@ -614,6 +684,292 @@
 
                 pollPartKurangNotifications();
                 setInterval(pollPartKurangNotifications, 5000);
+            });
+
+            // --- Sound Notifikasi Part Kurang (Part + Kategori + Lokasi Rak + Qty + Box) ---
+            var activePkSoundId = null;
+            var pkSoundLoopTimer = null;
+            var pkSoundCharTimer = null;
+            var pkCurrentAudio = null;
+            var pkAudioCache = {};
+
+            function stopPkNotifSound() {
+                activePkSoundId = null;
+                if (pkSoundLoopTimer) { clearTimeout(pkSoundLoopTimer); pkSoundLoopTimer = null; }
+                if (pkSoundCharTimer) { clearTimeout(pkSoundCharTimer); pkSoundCharTimer = null; }
+                if (pkCurrentAudio) { pkCurrentAudio.pause(); pkCurrentAudio.currentTime = 0; pkCurrentAudio = null; }
+            }
+
+            function pkNumberToTokens(n) {
+                n = parseInt(n, 10);
+                if (isNaN(n) || n < 0) return [];
+                if (n <= 11 || n === 100 || n === 1000) return [String(n)];
+                if (n < 20) return [String(n % 10), 'belas'];
+                if (n < 100) {
+                    var p = Math.floor(n / 10), s = n % 10;
+                    return s === 0 ? [String(p), 'puluh'] : [String(p), 'puluh', String(s)];
+                }
+                if (n < 200) return ['100'].concat(pkNumberToTokens(n - 100));
+                if (n < 1000) {
+                    var r = Math.floor(n / 100), rem = n % 100;
+                    var res = [String(r), 'ratus'];
+                    return rem > 0 ? res.concat(pkNumberToTokens(rem)) : res;
+                }
+                return String(n).split('');
+            }
+
+            function pkParseLocTokens(seg) {
+                var tokens = [];
+                var parts = String(seg || '').match(/\d+|[a-zA-Z]/g) || [];
+                parts.forEach(function(p) {
+                    if (/^\d+$/.test(p)) {
+                        var n = parseInt(p, 10);
+                        tokens = tokens.concat(n <= 999999 ? pkNumberToTokens(n) : p.split(''));
+                    } else {
+                        tokens.push(p.toLowerCase());
+                    }
+                });
+                return tokens;
+            }
+
+            function pkPlayTokens(tokens, idx, theme, speed, onDone) {
+                if (activePkSoundId === null) return;
+                if (pkSoundCharTimer) { clearTimeout(pkSoundCharTimer); pkSoundCharTimer = null; }
+                if (pkCurrentAudio) { pkCurrentAudio.pause(); pkCurrentAudio.currentTime = 0; }
+                if (idx >= tokens.length) {
+                    if (onDone) onDone();
+                    return;
+                }
+                var ch = tokens[idx];
+                var key = (theme ? theme + '_' : 'root_') + ch;
+                if (!pkAudioCache[key]) {
+                    var src = theme
+                        ? (window.SoundCache ? window.SoundCache.getUrl(theme, ch) : '{{ asset("assets/sounds") }}/' + theme + '/' + ch + '.mp3')
+                        : '{{ asset("assets/sounds") }}/' + ch + '.mp3';
+                    var a = new Audio(src);
+                    a.preload = 'auto';
+                    pkAudioCache[key] = a;
+                }
+                var audio = pkAudioCache[key];
+                audio.playbackRate = speed || 1.0;
+                audio.preservesPitch = true;
+                audio.currentTime = 0;
+                pkCurrentAudio = audio;
+
+                var next = function() { pkPlayTokens(tokens, idx + 1, theme, speed, onDone); };
+                var start = function() {
+                    var p = audio.play();
+                    var onPlayed = function() {
+                        var dur = audio.duration;
+                        if (!dur || dur === Infinity || isNaN(dur)) {
+                            audio.onended = next;
+                        } else {
+                            audio.onended = null;
+                            var ms = ((dur * 0.72) / audio.playbackRate) * 1000;
+                            pkSoundCharTimer = setTimeout(function() {
+                                audio.pause();
+                                pkSoundCharTimer = null;
+                                next();
+                            }, ms);
+                        }
+                    };
+                    if (p !== undefined) p.then(onPlayed).catch(function() { /* autoplay blocked */ });
+                    else onPlayed();
+                };
+                if (audio.duration && audio.duration !== Infinity) start();
+                else { audio.onloadedmetadata = start; audio.onerror = next; }
+            }
+
+            function parsePkComment(comment, category) {
+                var c = String(comment || '');
+                var locMatch = c.match(/^([^,]+)/);
+                var loc = locMatch ? locMatch[1].trim().replace(/^[a-zA-Z]+/, '') : '';
+                var boxMatch = c.match(/Box:\s*([A-Za-z0-9]+)/i);
+                var box = boxMatch ? boxMatch[1].trim().toLowerCase() : '';
+                var qtyMatch = c.match(/Qty:\s*(\d+)/i);
+                var qty = qtyMatch ? qtyMatch[1] : '';
+                var cat = String(category || 'kurang').toLowerCase();
+                var catTokens = [cat];
+                return { loc: loc, box: box, qty: qty, catTokens: catTokens };
+            }
+
+            function startPkNotifSound(item) {
+                stopPkNotifSound();
+                activePkSoundId = item.id;
+                var info = parsePkComment(item.comment, item.category);
+
+                function loopOnce() {
+                    if (activePkSoundId !== item.id) return;
+                    // 1. "part" + kategori (langsung di folder assets/sounds/)
+                    pkPlayTokens(['part'], 0, '', 1.2, function() {
+                        pkPlayTokens(info.catTokens, 0, '', 1.2, function() {
+                            // 2. Nomor rak (Location_Rack)
+                            var playLoc = function(done) {
+                                if (!info.loc) { done(); return; }
+                                if (info.loc.indexOf('-') !== -1) {
+                                    var segs = info.loc.split('-');
+                                    pkPlayTokens(pkParseLocTokens(segs[0]), 0, 'notif', 1.5, function() {
+                                        pkSoundLoopTimer = setTimeout(function() {
+                                            pkPlayTokens(pkParseLocTokens(segs.slice(1).join('-')), 0, 'notif', 1.5, done);
+                                        }, 50);
+                                    });
+                                } else {
+                                    pkPlayTokens(pkParseLocTokens(info.loc), 0, 'notif', 1.5, done);
+                                }
+                            };
+                            pkSoundLoopTimer = setTimeout(function() {
+                                playLoc(function() {
+                                    // 3. Qty (notif) + Box (notif/box)
+                                    pkSoundLoopTimer = setTimeout(function() {
+                                        var qtyTok = info.qty ? pkNumberToTokens(info.qty) : [];
+                                        pkPlayTokens(qtyTok, 0, 'notif', 1.5, function() {
+                                            var boxTok = info.box ? info.box.split('') : [];
+                                            pkSoundLoopTimer = setTimeout(function() {
+                                                pkPlayTokens(boxTok, 0, 'notif/box', 1.0, function() {
+                                                    pkSoundLoopTimer = setTimeout(loopOnce, 700);
+                                                });
+                                            }, 150);
+                                        });
+                                    }, 150);
+                                });
+                            }, 150);
+                        });
+                    });
+                }
+
+                if (window.SoundCache && typeof window.SoundCache.onReady === 'function') {
+                    window.SoundCache.onReady(loopOnce);
+                } else {
+                    loopOnce();
+                }
+            }
+
+            // Scan QR NIK Member Perakitan untuk konfirmasi part kurang sudah diterima
+            var activePkId = null;
+            var pkModalEl = document.getElementById('scanPerakitanNikModal');
+            var pkModal = pkModalEl ? new bootstrap.Modal(pkModalEl) : null;
+            var pkHtml5Qr = null;
+            var pkCameraRunning = false;
+            var pkLastKeyTime = 0;
+            var pkScannerChars = 0;
+
+            function stopPkCamera() {
+                if (pkHtml5Qr && pkCameraRunning) {
+                    pkHtml5Qr.stop().then(function() { pkCameraRunning = false; }).catch(function() { pkCameraRunning = false; });
+                }
+            }
+
+            function submitPkReceiveNik(nik) {
+                nik = $.trim(String(nik || '').split(';')[0]);
+                if (!nik || !activePkId) return;
+                stopPkCamera();
+
+                var receiveUrl = "{{ route('member.part-kurang.receive', ':id') }}".replace(':id', activePkId);
+                $.ajax({
+                    url: receiveUrl,
+                    type: 'POST',
+                    dataType: 'json',
+                    data: {
+                        _token: $('meta[name="csrf-token"]').attr('content'),
+                        nik: nik
+                    },
+                    success: function(res) {
+                        if (pkModal) pkModal.hide();
+                        $('#pk_toast_' + activePkId).fadeOut(300, function() { $(this).remove(); });
+                        Swal.fire({ icon: 'success', title: 'Berhasil', text: res.message, timer: 1600, showConfirmButton: false });
+                    },
+                    error: function(xhr) {
+                        var msg = (xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'QR NIK tidak valid.';
+                        Swal.fire({ icon: 'error', title: 'Gagal', text: msg, confirmButtonColor: '#F36494' }).then(function() {
+                            if (!$('#pkScannerBox').hasClass('d-none')) {
+                                $('#pkNikScannerInput').val('').focus();
+                            }
+                        });
+                    }
+                });
+            }
+
+            $(document).on('click', '.btn-scan-receive-pk', function() {
+                activePkId = $(this).data('id');
+                $('#pkNikScannerInput').val('');
+                pkScannerChars = 0;
+                $('#pkBtnModeScanner').trigger('click');
+                if (pkModalEl) $(pkModalEl).appendTo('body');
+                if (pkModal) pkModal.show();
+            });
+
+            if (pkModalEl) {
+                pkModalEl.addEventListener('shown.bs.modal', function() {
+                    if (!$('#pkScannerBox').hasClass('d-none')) {
+                        $('#pkNikScannerInput').focus();
+                    }
+                });
+                pkModalEl.addEventListener('hidden.bs.modal', function() {
+                    stopPkCamera();
+                });
+            }
+
+            // Cegah ketik manual: hanya izinkan input cepat dari scanner (< 80ms antar karakter) + Enter
+            $('#pkNikScannerInput').on('keydown', function(e) {
+                var now = Date.now();
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    var val = $(this).val();
+                    $(this).val('');
+                    if (pkScannerChars >= 2) {
+                        submitPkReceiveNik(val);
+                    }
+                    pkScannerChars = 0;
+                    return;
+                }
+                if (e.key.length === 1) {
+                    if (pkLastKeyTime && (now - pkLastKeyTime) > 80) {
+                        $(this).val('');
+                        pkScannerChars = 0;
+                    }
+                    pkLastKeyTime = now;
+                    pkScannerChars++;
+                }
+            });
+
+            $('#pkBtnModeScanner').on('click', function() {
+                stopPkCamera();
+                $(this).addClass('active');
+                $('#pkBtnModeCamera').removeClass('active');
+                $('#pkCameraBox').addClass('d-none');
+                $('#pkScannerBox').removeClass('d-none');
+                $('#pkNikScannerInput').val('').focus();
+            });
+
+            $('#pkBtnModeCamera').on('click', function() {
+                $(this).addClass('active');
+                $('#pkBtnModeScanner').removeClass('active');
+                $('#pkScannerBox').addClass('d-none');
+                $('#pkCameraBox').removeClass('d-none');
+
+                function startPkCam() {
+                    if (pkCameraRunning) return;
+                    if (!pkHtml5Qr) pkHtml5Qr = new Html5Qrcode('pkCameraReader');
+                    pkHtml5Qr.start(
+                        { facingMode: 'environment' },
+                        { fps: 10, qrbox: { width: 220, height: 220 } },
+                        function(decodedText) {
+                            if (decodedText) submitPkReceiveNik(decodedText);
+                        },
+                        function() {}
+                    ).then(function() {
+                        pkCameraRunning = true;
+                    }).catch(function() {
+                        Swal.fire({ icon: 'error', title: 'Kamera Gagal', text: 'Tidak dapat membuka kamera. Gunakan Scanner.', confirmButtonColor: '#F36494' });
+                        $('#pkBtnModeScanner').trigger('click');
+                    });
+                }
+
+                if (typeof Html5Qrcode === 'undefined') {
+                    $.getScript("{{ asset('assets/js/plugin/html5-qrcode.min.js') }}", startPkCam);
+                } else {
+                    startPkCam();
+                }
             });
         })();
     </script>

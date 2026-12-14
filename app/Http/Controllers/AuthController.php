@@ -65,22 +65,27 @@ class AuthController extends Controller
 
     public function loginMember(Request $request)
     {
+        $rawNik = trim($request->nik ?? '');
+        $nik = str_contains($rawNik, ';') ? trim(explode(';', $rawNik)[0]) : $rawNik;
+        $isScan = $request->input('login_mode') === 'scan';
+
         $request->merge([
-            'nik' => trim($request->nik ?? ''),
+            'nik' => $nik,
             'password' => trim($request->password ?? ''),
         ]);
 
-        $request->validate([
-            'nik' => 'required',
-            'password' => 'required',
-        ], [
+        $rules = ['nik' => 'required'];
+        if (!$isScan) {
+            $rules['password'] = 'required';
+        }
+        $request->validate($rules, [
             'nik.required' => 'NIK member wajib diisi.',
             'password.required' => 'Password wajib diisi.',
         ]);
 
         $member = \App\Models\Member::where('nik', $request->nik)->first();
 
-        if ($member && $member->password === $request->password) {
+        if ($member && ($isScan || $member->password === $request->password)) {
             $this->clearPreviousAuth($request);
             Auth::guard('member')->login($member);
             $request->session()->regenerate();
@@ -88,29 +93,34 @@ class AuthController extends Controller
         }
 
         return back()
-            ->withErrors(['auth_error' => 'NIK atau password Marshalling tidak sesuai.'])
+            ->withErrors(['auth_error' => $isScan ? 'NIK Marshalling (' . $nik . ') tidak ditemukan.' : 'NIK atau password Marshalling tidak sesuai.'])
             ->with('active_tab', 'member')
             ->withInput($request->only('nik'));
     }
 
     public function loginPerakitan(Request $request)
     {
+        $rawNik = trim($request->nik ?? '');
+        $nik = str_contains($rawNik, ';') ? trim(explode(';', $rawNik)[0]) : $rawNik;
+        $isScan = $request->input('login_mode') === 'scan';
+
         $request->merge([
-            'nik' => trim($request->nik ?? ''),
+            'nik' => $nik,
             'password' => trim($request->password ?? ''),
         ]);
 
-        $request->validate([
-            'nik' => 'required',
-            'password' => 'required',
-        ], [
+        $rules = ['nik' => 'required'];
+        if (!$isScan) {
+            $rules['password'] = 'required';
+        }
+        $request->validate($rules, [
             'nik.required' => 'NIK perakitan wajib diisi.',
             'password.required' => 'Password wajib diisi.',
         ]);
 
         $perakitan = \App\Models\Perakitan::where('nik', $request->nik)->first();
 
-        if ($perakitan && $perakitan->password === $request->password) {
+        if ($perakitan && ($isScan || $perakitan->password === $request->password)) {
             $this->clearPreviousAuth($request);
             Auth::guard('perakitan')->login($perakitan);
             $request->session()->regenerate();
@@ -118,7 +128,7 @@ class AuthController extends Controller
         }
 
         return back()
-            ->withErrors(['auth_error' => 'NIK atau password Perakitan tidak sesuai.'])
+            ->withErrors(['auth_error' => $isScan ? 'NIK Perakitan (' . $nik . ') tidak ditemukan.' : 'NIK atau password Perakitan tidak sesuai.'])
             ->with('active_tab', 'perakitan')
             ->withInput($request->only('nik'));
     }

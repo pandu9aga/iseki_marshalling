@@ -20,6 +20,11 @@
 @endsection
 
 @section('content')
+<style>
+    .btn-check:checked + .btn-outline-primary {
+        color: #fff !important;
+    }
+</style>
 <div class="container">
     <div class="page-inner">
         <div class="page-header">
@@ -38,14 +43,14 @@
                             <div id="memberSuggestions"></div>
                         </div>
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-md-5">
                         <label class="form-label">Area</label>
-                        <select name="area" id="areaSelect" class="form-control" required>
-                            <option value="">Pilih Area</option>
+                        <div id="areaSelectWrap" class="d-flex flex-wrap gap-1 p-2 border rounded bg-light">
                             @foreach($validAreas as $area)
-                            <option value="{{ $area }}">{{ ucwords(str_replace('_', ' ', $area)) }}</option>
+                            <input type="checkbox" class="btn-check area-chk" name="area[]" id="area_chk_{{ $area }}" value="{{ $area }}" autocomplete="off">
+                            <label class="btn btn-outline-primary btn-sm fw-bold" for="area_chk_{{ $area }}">{{ ucwords(str_replace('_', ' ', $area)) }}</label>
                             @endforeach
-                        </select>
+                        </div>
                     </div>
                     <div class="col-md-4">
                         <label class="form-label">Suara Pelafalan Nama (.mp3)</label>
@@ -169,10 +174,10 @@
         });
 
         function updateAddBtn() {
-            $('#addBtn').prop('disabled', !($('#selectedNik').val() && $('#areaSelect').val()));
+            $('#addBtn').prop('disabled', !($('#selectedNik').val() && $('.area-chk:checked').length > 0));
         }
 
-        $('#areaSelect').on('change', updateAddBtn);
+        $(document).on('change', '.area-chk', updateAddBtn);
 
         $(document).on('click', function(e) {
             if (!$(e.target).closest('.member-autocomplete').length) {

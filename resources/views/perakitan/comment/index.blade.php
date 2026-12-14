@@ -152,6 +152,12 @@
         opacity: 0;
         transform: translate(-50%, -50%) scale(0.85);
     }
+    .btn-check:checked + .btn-outline-dark,
+    .btn-outline-dark:hover {
+        color: #fff !important;
+        background-color: #212529 !important;
+        border-color: #212529 !important;
+    }
 </style>
 @endsection
 
@@ -378,6 +384,7 @@
                     if (navigator.vibrate) navigator.vibrate(100);
                     processScan(decodedText);
                     stopCameraScanner();
+                    $('#cameraScannerBox').hide();
                     $('#btnModeUsb').trigger('click');
                 }
             },
@@ -639,22 +646,28 @@
                 html += '          <div class="mb-2">';
                 html += '            <label class="form-label fw-bold mb-1"><i class="fas fa-tags me-1 text-primary"></i>Pilih Kategori Kendala <span class="text-danger">*</span>:</label>';
                 html += '            <div class="row g-1 text-center">';
-                html += '              <div class="col-4">';
+                html += '              <div class="col-6 col-sm-3">';
                 html += '                <input class="btn-check" type="radio" name="perakitan_category_' + r.Id_Record + '" id="perakitan_cat_kosong_' + r.Id_Record + '" value="kosong" onchange="openPartPicker(' + r.Id_Record + ', \'kosong\')">';
                 html += '                <label class="btn btn-outline-danger w-100 fw-bold btn-sm py-2 px-1 text-nowrap" for="perakitan_cat_kosong_' + r.Id_Record + '">';
                 html += '                  <i class="fas fa-times-circle me-1"></i>Kosong';
                 html += '                </label>';
                 html += '              </div>';
-                html += '              <div class="col-4">';
+                html += '              <div class="col-6 col-sm-3">';
                 html += '                <input class="btn-check" type="radio" name="perakitan_category_' + r.Id_Record + '" id="perakitan_cat_kurang_' + r.Id_Record + '" value="kurang" onchange="openPartPicker(' + r.Id_Record + ', \'kurang\')">';
                 html += '                <label class="btn btn-outline-warning text-dark w-100 fw-bold btn-sm py-2 px-1 text-nowrap" for="perakitan_cat_kurang_' + r.Id_Record + '">';
                 html += '                  <i class="fas fa-minus-circle me-1"></i>Kurang';
                 html += '                </label>';
                 html += '              </div>';
-                html += '              <div class="col-4">';
+                html += '              <div class="col-6 col-sm-3">';
                 html += '                <input class="btn-check" type="radio" name="perakitan_category_' + r.Id_Record + '" id="perakitan_cat_salah_' + r.Id_Record + '" value="salah" onchange="openPartPicker(' + r.Id_Record + ', \'salah\')">';
                 html += '                <label class="btn btn-outline-purple w-100 fw-bold btn-sm py-2 px-1 text-nowrap" for="perakitan_cat_salah_' + r.Id_Record + '">';
                 html += '                  <i class="fas fa-exclamation-triangle me-1"></i>Salah';
+                html += '                </label>';
+                html += '              </div>';
+                html += '              <div class="col-6 col-sm-3">';
+                html += '                <input class="btn-check" type="radio" name="perakitan_category_' + r.Id_Record + '" id="perakitan_cat_ng_' + r.Id_Record + '" value="ng" onchange="openPartPicker(' + r.Id_Record + ', \'ng\')">';
+                html += '                <label class="btn btn-outline-dark w-100 fw-bold btn-sm py-2 px-1 text-nowrap" for="perakitan_cat_ng_' + r.Id_Record + '">';
+                html += '                  <i class="fas fa-ban me-1"></i>NG';
                 html += '                </label>';
                 html += '              </div>';
                 html += '            </div>';
@@ -750,15 +763,34 @@
             banner = '<div class="alert alert-warning py-2 small mb-2">Klik card part yang <strong>KURANG</strong>, lalu masukkan jumlah kekurangannya.</div>';
         } else if (category === 'salah') {
             banner = '<div class="alert alert-info py-2 small mb-2">Klik card part yang <strong>BENAR</strong> (yang seharusnya) untuk langsung menyimpan (jumlah otomatis sesuai list).</div>';
+        } else if (category === 'ng') {
+            banner = '<div class="alert alert-dark py-2 small mb-2">Klik card part yang <strong>NG</strong> untuk langsung menyimpan (jumlah otomatis sesuai list).</div>';
         }
 
-        var cards = '<div class="row g-2" style="max-height: 420px; overflow-y: auto;">';
+        var uniqueBoxes = [];
+        parts.forEach(function(p) {
+            var b = String(p.Box || '').trim();
+            if (b && uniqueBoxes.indexOf(b) === -1) uniqueBoxes.push(b);
+        });
+        uniqueBoxes.sort(function(a, b) { return a.localeCompare(b); });
+
+        var boxTabsHtml = '';
+        if (uniqueBoxes.length > 1) {
+            boxTabsHtml += '<div class="d-flex flex-wrap gap-1 mb-3" id="boxFilterTabs_' + recordId + '">';
+            boxTabsHtml += '  <button type="button" class="btn btn-sm btn-primary box-filter-tab active" onclick="filterPartPickerBox(' + recordId + ', \'\', this)">Semua</button>';
+            uniqueBoxes.forEach(function(b) {
+                boxTabsHtml += '  <button type="button" class="btn btn-sm btn-outline-primary box-filter-tab" onclick="filterPartPickerBox(' + recordId + ', \'' + escHtml(b) + '\', this)">Box ' + escHtml(b) + '</button>';
+            });
+            boxTabsHtml += '</div>';
+        }
+
+        var cards = '<div class="row g-2" id="partPickerGrid_' + recordId + '" style="max-height: 420px; overflow-y: auto;">';
         parts.forEach(function(p, idx) {
             var imgHtml = p.photo_url
                 ? '<img src="' + escHtml(p.photo_url) + '" alt="' + escHtml(p.Code_Rack) + '" style="width:100%;height:110px;object-fit:cover;" onerror="this.outerHTML=\'<div class=\\\'d-flex align-items-center justify-content-center bg-light text-muted\\\' style=\\\'height:110px;\\\'><i class=\\\'fas fa-image fa-lg\\\'></i></div>\'">'
                 : '<div class="d-flex align-items-center justify-content-center bg-light text-muted" style="height:110px;"><i class="fas fa-image fa-lg"></i></div>';
 
-            cards += '<div class="col-6 col-md-4">';
+            cards += '<div class="col-6 col-md-4 part-picker-col" data-box="' + escHtml(String(p.Box || '').trim()) + '">';
             cards += '  <div class="card h-100 border part-picker-card" style="cursor:pointer;" onclick="handlePartCardClick(' + recordId + ', \'' + category + '\', ' + idx + ')">';
             cards += '    ' + imgHtml;
             cards += '    <div class="card-body p-2">';
@@ -772,7 +804,23 @@
         });
         cards += '</div>';
 
-        $wrap.html(banner + cards);
+        $wrap.html(banner + boxTabsHtml + cards);
+    }
+
+    function filterPartPickerBox(recordId, box, btnEl) {
+        $('#boxFilterTabs_' + recordId + ' .box-filter-tab')
+            .removeClass('btn-primary active')
+            .addClass('btn-outline-primary');
+        $(btnEl).removeClass('btn-outline-primary').addClass('btn-primary active');
+
+        var $cols = $('#partPickerGrid_' + recordId + ' .part-picker-col');
+        if (!box) {
+            $cols.show();
+        } else {
+            $cols.each(function() {
+                $(this).toggle(String($(this).data('box')) === String(box));
+            });
+        }
     }
 
     function handlePartCardClick(recordId, category, partIdx) {
@@ -813,7 +861,7 @@
             return;
         }
 
-        if (category === 'salah') {
+        if (category === 'salah' || category === 'ng') {
             var comment = detail + ', Qty: ' + p.Qty;
             sendCommentAjax(recordId, category, comment);
             return;
@@ -999,6 +1047,8 @@
                     catBadge = '<span class="badge bg-danger"><i class="fas fa-times-circle me-1"></i>KOSONG</span>';
                 } else if (cat === 'salah') {
                     catBadge = '<span class="badge text-white" style="background-color:#6f42c1;"><i class="fas fa-exclamation-triangle me-1"></i>SALAH</span>';
+                } else if (cat === 'ng') {
+                    catBadge = '<span class="badge bg-dark text-white"><i class="fas fa-ban me-1"></i>NG</span>';
                 } else {
                     catBadge = '<span class="badge bg-warning text-dark"><i class="fas fa-minus-circle me-1"></i>KURANG</span>';
                 }
@@ -1048,9 +1098,7 @@
                 html += '    <small class="text-muted"><i class="fas fa-calendar-alt me-1"></i>Prod. Date: ' + escHtml(item.Production_Date) + '</small>';
                 html += '    <div id="actionBtnContainer_' + item.Id_Part_Kurang + '">';
                 if (!isOke) {
-                    html += '      <button class="btn btn-success btn-sm px-3 fw-bold" onclick="markReceived(' + item.Id_Part_Kurang + ')">';
-                    html += '        <i class="fas fa-check-circle me-1"></i>Sudah Diterima';
-                    html += '      </button>';
+                    html += '      <span class="text-warning small fw-semibold"><i class="fas fa-qrcode me-1"></i>Menunggu scan serah terima oleh Marshalling</span>';
                 } else {
                     html += '      <span class="text-success small fw-semibold"><i class="fas fa-check-double me-1"></i>Part Telah Diterima</span>';
                 }

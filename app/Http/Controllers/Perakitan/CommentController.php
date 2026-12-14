@@ -237,7 +237,7 @@ class CommentController extends Controller
     {
         $request->validate([
             'comment'  => 'required|string|max:1000',
-            'category' => 'required|in:kosong,kurang,salah',
+            'category' => 'required|in:kosong,kurang,salah,ng',
         ]);
 
         $record = Record::with('member')->findOrFail($id);

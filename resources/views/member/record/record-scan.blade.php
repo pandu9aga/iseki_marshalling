@@ -172,7 +172,7 @@
                             <div id="usbScannerBox">
                                 <div class="mb-3">
                                     <label class="form-label">Scan Code Rack <span id="scanTimer" class="badge bg-success text-white ms-1">Ready</span></label>
-                                    <input type="text" id="scannerRackInput" class="form-control" placeholder="Scan Code Rack dengan USB scanner..." style="text-transform: uppercase;">
+                                    <input type="text" id="scannerRackInput" class="form-control" inputmode="none" placeholder="Scan Code Rack dengan USB scanner..." style="text-transform: uppercase;">
                                 </div>
                             </div>
 
@@ -554,6 +554,21 @@
         if (currentAudio) { currentAudio.pause(); currentAudio.currentTime = 0; currentAudio = null; }
     }
 
+    window.isMarshallingSoundPaused = false;
+    window.pauseMarshallingSound = function() {
+        window.isMarshallingSoundPaused = true;
+        stopAllSounds();
+    };
+    window.resumeMarshallingSound = function() {
+        if (!window.isMarshallingSoundPaused) return;
+        window.isMarshallingSoundPaused = false;
+        if (boxStartOpen && typeof boxStartReplay === 'function') {
+            boxStartReplay();
+        } else if (!boxStartOpen && typeof playSequence === 'function') {
+            playSequence();
+        }
+    };
+
     /**
      * Konversi bilangan bulat (0 - 999999) menjadi urutan token audio bahasa Indonesia
      * Contoh: 103 -> ['100', '3'], 12 -> ['2', 'belas'], 25 -> ['2', 'puluh', '5'], 115 -> ['100', '5', 'belas']
@@ -680,6 +695,9 @@
     }
 
     function playSequence() {
+        if (window.hasActivePartKurangNotif || window.isMarshallingSoundPaused) {
+            return;
+        }
         // 1. Bunyikan Location Rack (selang-seling theme sebelum dan sesudah tanda '-')
         playLocationSounds(function() {
             loopTimeout = setTimeout(function() {
@@ -720,7 +738,7 @@
             boxStartOpen = true;
             $('#scannerRackInput').prop('disabled', true);
             var loopBoxSound = function() {
-                if (!boxStartOpen) return;
+                if (!boxStartOpen || window.hasActivePartKurangNotif || window.isMarshallingSoundPaused) return;
                 // "Boks" (sounds/b/boks.mp3) + kode box (sounds/box/*.mp3)
                 playCharSounds(['boks'], 0, 'b', 1.08, function() {
                     if (!boxStartOpen) return;
@@ -732,7 +750,11 @@
             };
             boxStartReplay = loopBoxSound;
             startModal.show();
-            loopBoxSound();
+            if (typeof window.onPkInitialPollReady === 'function') {
+                window.onPkInitialPollReady(function() { loopBoxSound(); });
+            } else {
+                loopBoxSound();
+            }
             $('#boxStartBtn').on('click', function() {
                 if (!boxStartOpen) return;
                 boxStartOpen = false;
@@ -751,12 +773,19 @@
         } else if (hasBoxTransition) {
             startBoxTransitionCountdown();
         } else {
-            if (window.SoundCache && typeof window.SoundCache.onReady === 'function') {
-                window.SoundCache.onReady(function() {
+            var bootNormalSound = function() {
+                if (window.SoundCache && typeof window.SoundCache.onReady === 'function') {
+                    window.SoundCache.onReady(function() {
+                        startScanCountdown();
+                    });
+                } else {
                     startScanCountdown();
-                });
+                }
+            };
+            if (typeof window.onPkInitialPollReady === 'function') {
+                window.onPkInitialPollReady(bootNormalSound);
             } else {
-                startScanCountdown();
+                bootNormalSound();
             }
         }
     });
@@ -1210,16 +1239,23 @@
 
     // Auto Focus Permanen ke input scanner
     function keepScannerFocused() {
-        // Jangan paksa fokus jika mode kamera aktif atau user sedang mengisi input lain (misal Qty_Record, modal remark, dll)
-        if (isCameraScanning) return;
+        if (isCameraScanning || $('.modal.show').length > 0) return;
         var activeEl = document.activeElement;
-        if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT')) {
-            if (activeEl.id !== 'scannerRackInput') return;
-        }
-        if ($('#usbScannerBox').is(':visible') && !$('#scannerRackInput').is(':disabled')) {
-            $('#scannerRackInput').focus({ preventScroll: true });
+        if (activeEl && activeEl.id === 'Qty_Record') return;
+        var input = document.getElementById('scannerRackInput');
+        if (input && $('#usbScannerBox').is(':visible')) {
+            input.disabled = false;
+            if (document.activeElement !== input) {
+                input.focus({ preventScroll: true });
+            }
         }
     }
+
+    $(document).on('hidden.bs.modal', '#boxStartModal, #sequenceStartModal, #boxTransitionModal', function() {
+        setTimeout(keepScannerFocused, 50);
+    });
+
+    setInterval(keepScannerFocused, 3000);
 
     // Kembalikan fokus saat user menyentuh layar / klik / scroll
     $(document).on('click touchstart touchend', function(e) {

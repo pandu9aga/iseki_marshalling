@@ -128,17 +128,9 @@
                                 Box
                             </label>
 
-                            <select
-                                name="box"
-                                id="boxInput"
-                                class="form-control"
-                                required
-                                disabled
-                            >
-                                <option value="">
-                                    Pilih Area terlebih dahulu
-                                </option>
-                            </select>
+                            <div id="boxInput" class="d-flex flex-wrap gap-1 p-2 border rounded bg-light">
+                                <span class="text-muted small">Pilih Area terlebih dahulu</span>
+                            </div>
                         </div>
 
 
@@ -526,7 +518,7 @@
                 var valid =
                     $('#selectedNik').val() &&
                     $('#areaSelect').val() &&
-                    $('#boxInput').val();
+                    $('#boxInput input[name="box[]"]:checked').length > 0;
 
                 $('#addBtn').prop(
                     'disabled',
@@ -556,37 +548,18 @@
 
 
                 if (!area) {
-
-                    boxSelect
-                        .append(
-                            '<option value="">Pilih Area terlebih dahulu</option>'
-                        )
-                        .prop('disabled', true);
-
+                    boxSelect.html('<span class="text-muted small">Pilih Area terlebih dahulu</span>');
                     updateAddBtn();
-
                     return;
                 }
 
-
-                boxSelect
-                    .append(
-                        '<option value="">Pilih Box</option>'
-                    )
-                    .prop('disabled', false);
-
-
                 boxes.forEach(function (box) {
-
+                    var id = 'box_chk_' + box;
                     boxSelect.append(
-                        $('<option>', {
-                            value: box,
-                            text: box
-                        })
+                        '<input type="checkbox" class="btn-check" name="box[]" id="' + id + '" value="' + box + '" autocomplete="off">' +
+                        '<label class="btn btn-outline-primary btn-sm fw-bold" for="' + id + '" style="min-width: 34px;">' + box + '</label>'
                     );
-
                 });
-
 
                 updateAddBtn();
 
@@ -599,10 +572,8 @@
             |--------------------------------------------------------------------------
             */
 
-            $('#boxInput').on('change', function () {
-
+            $(document).on('change', '#boxInput input[name="box[]"]', function () {
                 updateAddBtn();
-
             });
 
 

@@ -124,6 +124,7 @@ Route::middleware('auth:member')->prefix('member')->name('member.')->group(funct
     Route::post('record/{record}/save-remark', [RecordController::class, 'saveRemark'])->name('record.save-remark');
     Route::get('part-kurang/active-notifications', [RecordController::class, 'activePartKurangNotifications'])->name('part-kurang.active-notifications');
     Route::post('part-kurang/{id}/dismiss', [RecordController::class, 'dismissPartKurangNotification'])->name('part-kurang.dismiss');
+    Route::post('part-kurang/{id}/receive', [RecordController::class, 'receivePartKurang'])->name('part-kurang.receive');
 });
 
 Route::middleware('auth:perakitan')->prefix('perakitan')->name('perakitan.')->group(function () {

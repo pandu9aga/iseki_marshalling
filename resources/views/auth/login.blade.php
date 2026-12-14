@@ -88,30 +88,58 @@
 
             <div class="tab-content">
                 <div class="tab-pane fade {{ $activeTab === 'member' ? 'show active' : '' }}" id="member" role="tabpanel">
-                    <form action="{{ route('login.member') }}" method="POST">
+                    <div class="mb-3 p-2 border rounded bg-light">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <small class="fw-bold text-primary"><i class="fas fa-qrcode me-1"></i>Login Cepat Scan QR</small>
+                            <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2 qr-login-cam-btn" data-target="member">
+                                <i class="fas fa-camera me-1"></i>Kamera
+                            </button>
+                        </div>
+                        <input type="text" class="form-control form-control-sm text-center qr-login-scanner" data-target="member" placeholder="Scan QR NIK dengan Scanner..." autocomplete="off" onpaste="return false;">
+                        <div id="qrLoginCamWrap_member" class="d-none mt-2">
+                            <div id="qrLoginCam_member" style="width:100%; border-radius:6px; overflow:hidden;"></div>
+                            <button type="button" class="btn btn-outline-secondary btn-sm w-100 mt-1 qr-login-cam-stop" data-target="member">Tutup Kamera</button>
+                        </div>
+                    </div>
+                    <form action="{{ route('login.member') }}" method="POST" id="loginForm_member">
                         @csrf
+                        <input type="hidden" name="login_mode" id="loginMode_member" value="manual">
                         <div class="mb-3">
                             <label class="form-label text-primary">NIK</label>
-                            <input type="text" name="nik" class="form-control" placeholder="Input NIK" value="{{ $activeTab === 'member' ? old('nik') : '' }}" required autofocus>
+                            <input type="text" name="nik" id="loginNik_member" class="form-control" placeholder="Input NIK" value="{{ $activeTab === 'member' ? old('nik') : '' }}" required autofocus>
                         </div>
                         <div class="mb-3">
                             <label class="form-label text-primary">Password</label>
-                            <input type="password" name="password" class="form-control" placeholder="Input Password" required>
+                            <input type="password" name="password" id="loginPass_member" class="form-control" placeholder="Input Password" required>
                         </div>
                         <button type="submit" class="btn btn-primary w-100">Login Marshalling</button>
                     </form>
                 </div>
 
                 <div class="tab-pane fade {{ $activeTab === 'perakitan' ? 'show active' : '' }}" id="perakitan" role="tabpanel">
-                    <form action="{{ route('login.perakitan') }}" method="POST">
+                    <div class="mb-3 p-2 border rounded bg-light">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <small class="fw-bold text-primary"><i class="fas fa-qrcode me-1"></i>Login Cepat Scan QR</small>
+                            <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2 qr-login-cam-btn" data-target="perakitan">
+                                <i class="fas fa-camera me-1"></i>Kamera
+                            </button>
+                        </div>
+                        <input type="text" class="form-control form-control-sm text-center qr-login-scanner" data-target="perakitan" placeholder="Scan QR NIK dengan Scanner..." autocomplete="off" onpaste="return false;">
+                        <div id="qrLoginCamWrap_perakitan" class="d-none mt-2">
+                            <div id="qrLoginCam_perakitan" style="width:100%; border-radius:6px; overflow:hidden;"></div>
+                            <button type="button" class="btn btn-outline-secondary btn-sm w-100 mt-1 qr-login-cam-stop" data-target="perakitan">Tutup Kamera</button>
+                        </div>
+                    </div>
+                    <form action="{{ route('login.perakitan') }}" method="POST" id="loginForm_perakitan">
                         @csrf
+                        <input type="hidden" name="login_mode" id="loginMode_perakitan" value="manual">
                         <div class="mb-3">
                             <label class="form-label text-primary">NIK</label>
-                            <input type="text" name="nik" class="form-control" placeholder="Input NIK" value="{{ $activeTab === 'perakitan' ? old('nik') : '' }}" required>
+                            <input type="text" name="nik" id="loginNik_perakitan" class="form-control" placeholder="Input NIK" value="{{ $activeTab === 'perakitan' ? old('nik') : '' }}" required>
                         </div>
                         <div class="mb-3">
                             <label class="form-label text-primary">Password</label>
-                            <input type="password" name="password" class="form-control" placeholder="Input Password" required>
+                            <input type="password" name="password" id="loginPass_perakitan" class="form-control" placeholder="Input Password" required>
                         </div>
                         <button type="submit" class="btn btn-primary w-100">Login Perakitan</button>
                     </form>
@@ -134,14 +162,99 @@
             </div>
 
             <br>
-            <hr class="my-3 text-muted">
+            {{-- <hr class="my-3 text-muted">
             <div class="text-center">
                 <a href="{{ route('public.part-kurang.index') }}" class="btn btn-outline-primary w-100 fw-bold py-2 shadow-sm d-flex align-items-center justify-content-center">
                     <i class="fas fa-clipboard-list fa-lg me-2"></i>Part Kurang
                 </a>
                 <small class="text-muted d-block mt-1">Input & Penerimaan Part Kurang via Scan QR Member</small>
-            </div>
+            </div> --}}
         </div>
     </div>
 </div>
+@endsection
+
+@section('script')
+<script src="{{ asset('assets/js/plugin/html5-qrcode.min.js') }}"></script>
+<script>
+    (function() {
+        var activeScanner = null;
+        var activeTarget = null;
+
+        function stopLoginCamera() {
+            if (activeScanner) {
+                var s = activeScanner;
+                activeScanner = null;
+                s.stop().catch(function() {});
+            }
+            if (activeTarget) {
+                $('#qrLoginCamWrap_' + activeTarget).addClass('d-none');
+                activeTarget = null;
+            }
+        }
+
+        function submitQrLogin(target, rawText) {
+            var nik = $.trim((rawText || '').split(';')[0]);
+            if (!nik) return;
+            stopLoginCamera();
+            $('#loginMode_' + target).val('scan');
+            $('#loginNik_' + target).val(nik);
+            $('#loginPass_' + target).prop('required', false).val('');
+            $('#loginForm_' + target).submit();
+        }
+
+        var qrLastKeyTime = 0;
+        var qrScannerChars = 0;
+
+        $('.qr-login-scanner').on('keydown', function(e) {
+            var now = Date.now();
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                var target = $(this).data('target');
+                var val = $(this).val();
+                $(this).val('');
+                if (qrScannerChars >= 2) {
+                    submitQrLogin(target, val);
+                }
+                qrScannerChars = 0;
+                return;
+            }
+            if (e.key.length === 1) {
+                if (qrLastKeyTime && (now - qrLastKeyTime) > 80) {
+                    $(this).val('');
+                    qrScannerChars = 0;
+                }
+                qrLastKeyTime = now;
+                qrScannerChars++;
+            }
+        });
+
+        $('.qr-login-cam-btn').on('click', function() {
+            var target = $(this).data('target');
+            if (activeTarget === target && activeScanner) {
+                stopLoginCamera();
+                return;
+            }
+            stopLoginCamera();
+            activeTarget = target;
+            $('#qrLoginCamWrap_' + target).removeClass('d-none');
+
+            activeScanner = new Html5Qrcode('qrLoginCam_' + target);
+            activeScanner.start(
+                { facingMode: 'environment' },
+                { fps: 10, qrbox: { width: 200, height: 200 } },
+                function(decodedText) {
+                    if (decodedText) submitQrLogin(target, decodedText);
+                },
+                function() {}
+            ).catch(function() {
+                stopLoginCamera();
+                alert('Tidak dapat membuka kamera. Silakan gunakan Scanner.');
+            });
+        });
+
+        $('.qr-login-cam-stop').on('click', stopLoginCamera);
+        $('a[data-bs-toggle="tab"]').on('shown.bs.tab', stopLoginCamera);
+    })();
+</script>
 @endsection

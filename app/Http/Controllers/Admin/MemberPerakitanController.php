@@ -24,27 +24,42 @@ class MemberPerakitanController extends Controller
     public function index(Request $request)
     {
         if ($request->ajax()) {
-            $data = MemberPerakitan::query();
-            return datatables($data)
+            $all = MemberPerakitan::orderBy('nik')->orderBy('area')->orderBy('box')->get();
+            $niks = $all->pluck('nik')->unique()->values();
+            $names = $niks->isEmpty()
+                ? collect()
+                : DB::connection('rifa')->table('employees')->whereIn('nik', $niks)->pluck('nama', 'nik');
+
+            $grouped = $all->groupBy('nik')->map(function ($items, $nik) use ($names) {
+                $byArea = $items->groupBy('area');
+                $areaLines = [];
+                $boxLines = [];
+                $actionLines = [];
+
+                foreach ($byArea as $area => $areaItems) {
+                    $areaLabel = ucwords(str_replace('_', ' ', $area));
+                    $boxes = $areaItems->pluck('box')->unique()->sort()->values()->implode(', ');
+                    $firstId = $areaItems->first()->id;
+
+                    $areaLines[] = '<div class="py-1 border-bottom">' . e($areaLabel) . '</div>';
+                    $boxLines[] = '<div class="py-1 border-bottom">' . e($boxes) . '</div>';
+                    $actionLines[] = '<div class="py-1 border-bottom d-flex gap-1">'
+                        . '<button type="button" class="btn btn-danger btn-sm delete-btn" data-id="' . $firstId . '" data-nik="' . e($nik) . '" data-area="' . e($area) . '" title="Hapus Area"><i class="fas fa-trash"></i></button>'
+                        . '</div>';
+                }
+
+                return [
+                    'nik'         => $nik,
+                    'member_name' => $names[$nik] ?? '-',
+                    'area'        => implode('', $areaLines),
+                    'box'         => implode('', $boxLines),
+                    'action'      => implode('', $actionLines),
+                ];
+            })->values();
+
+            return datatables($grouped)
                 ->addIndexColumn()
-                ->addColumn('member_name', function ($row) {
-                    $member = DB::connection('rifa')
-                        ->table('employees')
-                        ->where('nik', $row->nik)
-                        ->first();
-                    return $member ? $member->nama : '-';
-                })
-                ->editColumn('area', function ($row) {
-                    return ucwords(str_replace('_', ' ', $row->area));
-                })
-                ->addColumn('action', function ($row) {
-                    $html = '<div class="d-flex gap-1">';
-                    $html .= '<button type="button" class="btn btn-outline-info btn-sm edit-btn" data-id="' . $row->id . '" data-area="' . e($row->area) . '" data-box="' . e($row->box) . '" title="Edit"><i class="fas fa-edit"></i></button>';
-                    $html .= '<button type="button" class="btn btn-danger btn-sm delete-btn" data-id="' . $row->id . '" title="Hapus"><i class="fas fa-trash"></i></button>';
-                    $html .= '</div>';
-                    return $html;
-                })
-                ->rawColumns(['action'])
+                ->rawColumns(['area', 'box', 'action'])
                 ->make(true);
         }
         return view('admin.member_perakitans.index', ['validAreas' => $this->validAreas]);
@@ -71,19 +86,21 @@ class MemberPerakitanController extends Controller
         $request->validate([
             'nik'  => 'required|string',
             'area' => 'required|string',
-            'box'  => 'required|string',
+            'box'  => 'required',
         ]);
 
         $nik = trim($request->input('nik'));
         $area = trim($request->input('area'));
-        $box = trim($request->input('box'));
+        $rawBoxes = $request->input('box');
+        $boxes = is_array($rawBoxes) ? $rawBoxes : explode(',', (string) $rawBoxes);
+        $boxes = array_values(array_unique(array_filter(array_map(fn ($b) => strtoupper(trim((string) $b)), $boxes))));
+
+        if (empty($boxes)) {
+            return redirect()->back()->with('error', 'Pilih minimal satu Box.');
+        }
 
         if (!array_key_exists($area, $this->validAreas)) {
             return redirect()->back()->with('error', 'Area tidak valid.');
-        }
-
-        if (!in_array($box, $this->validAreas[$area])) {
-            return redirect()->back()->with('error', 'Box tidak valid untuk area tersebut.');
         }
 
         $member = DB::connection('rifa')
@@ -95,18 +112,27 @@ class MemberPerakitanController extends Controller
             return redirect()->back()->with('error', 'NIK tidak ditemukan di data member.');
         }
 
-        $exists = MemberPerakitan::where('nik', $nik)->where('area', $area)->where('box', $box)->exists();
-        if ($exists) {
-            return redirect()->back()->with('error', $member->nama . ' sudah terdaftar di area ' . ucwords(str_replace('_', ' ', $area)) . ' box ' . $box . '.');
+        $added = [];
+        foreach ($boxes as $box) {
+            if (!preg_match('/^[A-Z]$/', $box)) {
+                continue;
+            }
+            $exists = MemberPerakitan::where('nik', $nik)->where('area', $area)->where('box', $box)->exists();
+            if (!$exists) {
+                MemberPerakitan::create([
+                    'nik'  => $nik,
+                    'area' => $area,
+                    'box'  => $box,
+                ]);
+                $added[] = $box;
+            }
         }
 
-        MemberPerakitan::create([
-            'nik'  => $nik,
-            'area' => $area,
-            'box'  => $box,
-        ]);
+        if (empty($added)) {
+            return redirect()->back()->with('error', $member->nama . ' sudah terdaftar di area ' . ucwords(str_replace('_', ' ', $area)) . ' untuk semua box yang dipilih.');
+        }
 
-        return redirect()->back()->with('success', $member->nama . ' ditambahkan ke area ' . ucwords(str_replace('_', ' ', $area)) . ' box ' . $box . '.');
+        return redirect()->back()->with('success', $member->nama . ' ditambahkan ke area ' . ucwords(str_replace('_', ' ', $area)) . ' box ' . implode(', ', $added) . '.');
     }
 
     public function update(Request $request, $id)
@@ -146,10 +172,14 @@ class MemberPerakitanController extends Controller
         return response()->json(['message' => 'Member perakitan berhasil diperbarui.']);
     }
 
-    public function destroy($id)
+    public function destroy(Request $request, $id)
     {
         $memberPerakitan = MemberPerakitan::findOrFail($id);
-        $memberPerakitan->delete();
+        if ($request->filled('nik') && $request->filled('area')) {
+            MemberPerakitan::where('nik', $request->nik)->where('area', $request->area)->delete();
+        } else {
+            $memberPerakitan->delete();
+        }
         return response()->json(['message' => 'Member perakitan deleted successfully.']);
     }
 }

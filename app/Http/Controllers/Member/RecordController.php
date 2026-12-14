@@ -922,7 +922,6 @@ class RecordController extends Controller
                 }
             })
             ->where('status', 'pending')
-            ->whereNull('dismissed_at')
             ->orderBy('comment_time', 'desc')
             ->get();
 
@@ -977,5 +976,47 @@ class RecordController extends Controller
         }
 
         return response()->json(['success' => true]);
+    }
+
+    public function receivePartKurang(Request $request, $id)
+    {
+        $request->validate(['nik' => 'required|string']);
+
+        $member = Auth::guard('member')->user();
+        if (!$member) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized'], 401);
+        }
+
+        $partKurang = \App\Models\PartKurang::where('id', $id)
+            ->where(function ($q) use ($member) {
+                $q->where('id_user', $member->id);
+                if (!empty($member->nik)) {
+                    $q->orWhere('member_nik', (string) $member->nik);
+                }
+            })
+            ->first();
+
+        if (!$partKurang) {
+            return response()->json(['success' => false, 'message' => 'Laporan part kurang tidak ditemukan untuk akun Anda.'], 404);
+        }
+
+        $rawNik = trim($request->nik);
+        $scannedNik = str_contains($rawNik, ';') ? trim(explode(';', $rawNik)[0]) : $rawNik;
+        if (strcasecmp($scannedNik, trim((string) $partKurang->perakitan_nik)) !== 0) {
+            return response()->json([
+                'success' => false,
+                'message' => 'QR NIK tidak cocok dengan pelapor (' . ($partKurang->perakitan_nik ?: '-') . ').',
+            ], 422);
+        }
+
+        $partKurang->update([
+            'status'        => 'oke',
+            'received_time' => now(),
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Status part kurang berhasil diubah menjadi Sudah Diterima.',
+        ]);
     }
 }
