@@ -521,7 +521,7 @@
                         </button>
                     </div>
                     <div id="pkScannerBox">
-                        <input type="text" id="pkNikScannerInput" class="form-control text-center fw-bold" placeholder="Arahkan scanner ke QR NIK Perakitan..." autocomplete="off" onpaste="return false;">
+                        <input type="text" id="pkNikScannerInput" class="form-control text-center fw-bold" inputmode="none" placeholder="Arahkan scanner ke QR NIK Perakitan..." autocomplete="off" onpaste="return false;">
                         <small class="text-muted d-block mt-1 text-center">Hanya menerima input dari scanner (tidak bisa ketik manual).</small>
                     </div>
                     <div id="pkCameraBox" class="d-none">
@@ -909,26 +909,30 @@
                 });
             }
 
-            // Cegah ketik manual: hanya izinkan input cepat dari scanner (< 80ms antar karakter) + Enter
-            $('#pkNikScannerInput').on('keydown', function(e) {
+            // Cegah ketik manual: gunakan event input (aman untuk Android/Bluetooth scanner) + Enter
+            $('#pkNikScannerInput').on('input', function() {
                 var now = Date.now();
-                if (e.key === 'Enter') {
+                if (pkLastKeyTime && (now - pkLastKeyTime) > 150) {
+                    var v = $(this).val();
+                    // Jika ketikan lambat (manual), reset ke karakter terakhir saja
+                    $(this).val(v.slice(-1));
+                    pkScannerChars = 1;
+                } else {
+                    pkScannerChars++;
+                }
+                pkLastKeyTime = now;
+            });
+
+            $('#pkNikScannerInput').on('keydown', function(e) {
+                if (e.key === 'Enter' || e.keyCode === 13) {
                     e.preventDefault();
-                    var val = $(this).val();
+                    var val = $.trim($(this).val());
                     $(this).val('');
-                    if (pkScannerChars >= 2) {
+                    pkScannerChars = 0;
+                    pkLastKeyTime = 0;
+                    if (val.length >= 2) {
                         submitPkReceiveNik(val);
                     }
-                    pkScannerChars = 0;
-                    return;
-                }
-                if (e.key.length === 1) {
-                    if (pkLastKeyTime && (now - pkLastKeyTime) > 80) {
-                        $(this).val('');
-                        pkScannerChars = 0;
-                    }
-                    pkLastKeyTime = now;
-                    pkScannerChars++;
                 }
             });
 

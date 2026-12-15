@@ -108,15 +108,18 @@
         word-break: break-word;
         flex-grow: 1;
         display: flex;
-        align-items: center;
+        align-items: safe center;
         justify-content: center;
         text-align: center;
-        overflow: hidden;
+        overflow-y: auto;
+        min-height: 90px;
         position: relative;
     }
     .comment-text-inner {
         width: 100%;
-        line-height: 1.15;
+        margin: auto 0;
+        font-size: clamp(1rem, 1.9vw, 1.7rem);
+        line-height: 1.25;
         display: inline-block;
         word-break: break-word;
         transition: font-size 0.05s ease;
@@ -795,12 +798,62 @@
     }
 
     var emptyPollInterval = null;
+    var activePollInterval = null;
+
+    function stopActivePolling() {
+        if (activePollInterval) {
+            clearInterval(activePollInterval);
+            activePollInterval = null;
+        }
+    }
+
+    function startActivePolling() {
+        stopActivePolling();
+        activePollInterval = setInterval(function() {
+            var modalEl = $('#carouselModal');
+            if (!modalEl.is(':visible') && !modalEl.hasClass('show')) {
+                stopActivePolling();
+                return;
+            }
+            if (!carouselData || carouselData.length === 0) {
+                stopActivePolling();
+                return;
+            }
+            $.ajax({
+                url: '{{ route("admin.part-kurang.carousel") }}',
+                type: 'GET',
+                dataType: 'json',
+                cache: false,
+                data: { _t: new Date().getTime() },
+                success: function(data) {
+                    if (!data || data.length === 0) {
+                        stopActivePolling();
+                        stopCarousel();
+                        carouselData = [];
+                        buildCarousel();
+                        startEmptyPolling();
+                        return;
+                    }
+                    var currentItem = carouselData[carouselActiveIndex];
+                    var stillExists = currentItem && data.some(function(d) { return d.id === currentItem.id; });
+                    if (!stillExists) {
+                        stopCarousel();
+                        carouselData = data;
+                        carouselActiveIndex = 0;
+                        buildCarousel();
+                        goToSlide(0);
+                    }
+                }
+            });
+        }, 3000);
+    }
 
     function stopEmptyPolling() {
         if (emptyPollInterval) {
             clearInterval(emptyPollInterval);
             emptyPollInterval = null;
         }
+        stopActivePolling();
     }
 
     function startEmptyPolling() {
@@ -833,6 +886,7 @@
                     carouselActiveIndex = 0;
                     buildCarousel();
                     goToSlide(0);
+                    startActivePolling();
                 }
             },
             error: function(err) {
@@ -1059,11 +1113,10 @@
         var paddingX = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
         var paddingY = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
         var maxW = (box.clientWidth - paddingX) || 100;
-        var maxH = (box.clientHeight - paddingY) || 100;
+        var maxH = Math.max(40, (box.clientHeight - paddingY) - 12);
 
         // Binary search font size dalam satuan px agar pas dan tidak meluap (overflow)
-        // Mulai dari font besar (~8vw hingga 130px) turun sampai teks muat
-        var maxFontSize = Math.min(130, Math.floor(window.innerWidth * 0.08));
+        var maxFontSize = Math.min(42, Math.floor(window.innerWidth * 0.04));
         var minFontSize = 14;
         var bestFontSize = minFontSize;
 
