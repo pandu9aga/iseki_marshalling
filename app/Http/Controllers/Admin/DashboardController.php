@@ -90,24 +90,43 @@ class DashboardController extends Controller
     private function queryRecordsForDate(string $date)
     {
         $today = now()->format('Y-m-d');
+        $startOfDay = $date . ' 00:00:00';
+        $endOfDay = $date . ' 23:59:59';
+
+        // Cari Id_Record yang punya part di tanggal tersebut, lalu pastikan MAX(Time_Record)-nya juga di tanggal tersebut
+        $candidateIds = \Illuminate\Support\Facades\DB::table('record_lists')
+            ->whereBetween('Time_Record', [$startOfDay, $endOfDay])
+            ->distinct()
+            ->pluck('Id_Record');
+
+        $matchedIds = $candidateIds->isEmpty()
+            ? collect()
+            : \Illuminate\Support\Facades\DB::table('record_lists')
+                ->select('Id_Record')
+                ->whereIn('Id_Record', $candidateIds)
+                ->groupBy('Id_Record')
+                ->havingRaw('MAX(Time_Record) BETWEEN ? AND ?', [$startOfDay, $endOfDay])
+                ->pluck('Id_Record');
+
         $query = Record::with(['recordLists', 'member', 'pendings']);
 
-        $matchesLastPartDate = function ($q) use ($date) {
-            $q->whereRaw(
-                'DATE((SELECT MAX(rl.Time_Record) FROM record_lists rl WHERE rl.Id_Record = records.Id_Record)) = ?',
-                [$date]
-            );
-        };
-
         if ($date === $today) {
-            $query->where(function ($q) use ($matchesLastPartDate) {
-                $matchesLastPartDate($q);
+            $query->where(function ($q) use ($matchedIds) {
+                if ($matchedIds->isNotEmpty()) {
+                    $q->whereIn('Id_Record', $matchedIds);
+                } else {
+                    $q->whereRaw('1 = 0');
+                }
                 $q->orWhereHas('recordLists', function ($q2) {
                     $q2->whereNull('Time_Record');
                 });
             });
         } else {
-            $matchesLastPartDate($query);
+            if ($matchedIds->isNotEmpty()) {
+                $query->whereIn('Id_Record', $matchedIds);
+            } else {
+                $query->whereRaw('1 = 0');
+            }
         }
 
         return $query;
