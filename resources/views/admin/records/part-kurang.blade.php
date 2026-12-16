@@ -270,7 +270,7 @@
                     <div class="card-body p-3 d-flex align-items-center justify-content-between">
                         <div>
                             <small class="text-muted fw-bold text-uppercase d-block" style="font-size: 0.75rem; letter-spacing: 0.5px;">Total Kategori <span class="stat-date-label">Hari Ini</span></small>
-                            <h2 class="mb-0 fw-bold mt-1 text-warning" id="statTodayTotalKategori">{{ number_format(($todayPartKurangCount ?? 0) + ($todayPartKosongCount ?? 0) + ($todayPartSalahCount ?? 0) + ($todayPartNgCount ?? 0)) }}</h2>
+                            <h2 class="mb-0 fw-bold mt-1 text-warning" id="statTodayTotalKategori">{{ number_format(($todayPartKurangCount ?? 0) + ($todayPartKosongCount ?? 0) + ($todayPartSalahCount ?? 0)) }}</h2>
                             <div class="d-flex flex-wrap gap-1 mt-2">
                                 <span class="badge bg-warning text-dark">Kurang: <strong id="statTodayPartKurang">{{ number_format($todayPartKurangCount ?? 0) }}</strong></span>
                                 <span class="badge bg-danger">Kosong: <strong id="statTodayPartKosong">{{ number_format($todayPartKosongCount ?? 0) }}</strong></span>
@@ -348,7 +348,7 @@
                                             <strong class="text-truncate text-dark" style="font-size: 0.9rem;" title="{{ $m['nama'] }}">
                                                 {{ $m['nama'] }}
                                             </strong>
-                                            <span class="badge bg-danger rounded-pill flex-shrink-0 member-total-kesalahan-val" data-nik="{{ $m['nik'] }}" title="Total Kesalahan">{{ ($m['part_kurang'] ?? 0) + ($m['part_kosong'] ?? 0) + ($m['part_salah'] ?? 0) + ($m['part_ng'] ?? 0) }}</span>
+                                            <span class="badge bg-danger rounded-pill flex-shrink-0 member-total-kesalahan-val" data-nik="{{ $m['nik'] }}" title="Total Kesalahan">{{ ($m['part_kurang'] ?? 0) + ($m['part_kosong'] ?? 0) + ($m['part_salah'] ?? 0) }}</span>
                                         </div>
                                         <div class="d-flex flex-wrap gap-1">
                                             <span class="member-stat-badge bg-warning text-dark" title="Part Kurang">
@@ -614,7 +614,7 @@
                                 var kosongVal = parseInt(s.part_kosong || 0, 10);
                                 var salahVal = parseInt(s.part_salah || 0, 10);
                                 var ngVal = parseInt(s.part_ng || 0, 10);
-                                var totalKesalahan = kurangVal + kosongVal + salahVal + ngVal;
+                                var totalKesalahan = kurangVal + kosongVal + salahVal;
 
                                 $(this).find('.member-unit-val').text(unitVal);
                                 $(this).find('.member-part-val').text(partVal);

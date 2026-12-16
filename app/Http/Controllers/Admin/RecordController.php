@@ -532,7 +532,7 @@ class RecordController extends Controller
                     'part_kosong'  => $stat['part_kosong'],
                     'part_salah'      => $stat['part_salah'],
                     'part_ng'         => $stat['part_ng'],
-                    'total_kesalahan' => ($stat['part_kurang'] ?? 0) + ($stat['part_kosong'] ?? 0) + ($stat['part_salah'] ?? 0) + ($stat['part_ng'] ?? 0),
+                    'total_kesalahan' => ($stat['part_kurang'] ?? 0) + ($stat['part_kosong'] ?? 0) + ($stat['part_salah'] ?? 0),
                 ];
             }
         }
