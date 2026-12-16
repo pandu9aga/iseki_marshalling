@@ -2,7 +2,10 @@
 
 @section('style')
 <style>
-    #partKurangTable .badge { font-size: 11px; padding: 3px 6px; }
+    #partKurangTable { font-size: 11.5px; }
+    #partKurangTable th, #partKurangTable td { padding: 4px 6px !important; vertical-align: middle; }
+    #partKurangTable .badge { font-size: 10px; padding: 2px 5px; }
+    #partKurangTable td.col-part-name { max-width: 130px; white-space: normal; word-break: break-word; font-size: 10.5px; line-height: 1.2; }
     #carouselModal .modal-body {
         display: flex;
         flex-direction: column;
@@ -251,7 +254,7 @@
                     <div class="card-body p-3 d-flex align-items-center justify-content-between">
                         <div>
                             <small class="text-muted fw-bold text-uppercase d-block" style="font-size: 0.75rem; letter-spacing: 0.5px;">Total Record List <span class="stat-date-label">Hari Ini</span></small>
-                            <h2 class="mb-0 fw-bold text-primary mt-1" id="statTodayRecordLists">{{ number_format($todayRecordListsCount ?? 0) }}</h2>
+                            <h2 class="mb-0 fw-bold text-info mt-1" id="statTodayRecordLists">{{ number_format($todayRecordListsCount ?? 0) }}</h2>
                             <small class="text-muted" style="font-size: 0.75rem;">Total Item Part</small>
                         </div>
                         <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 50px; height: 50px; background-color: rgba(13, 110, 253, 0.12); color: #0d6efd;">
@@ -263,14 +266,19 @@
 
             <!-- 3. Jumlah Part Salah -->
             <div class="col-12 col-md-4">
-                <div class="card shadow-sm border-0 mb-0 h-100" style="border-left: 5px solid #6f42c1 !important; border-radius: 10px;">
+                <div class="card shadow-sm border-0 mb-0 h-100" style="border-left: 5px solid #ffc107 !important; border-radius: 10px;">
                     <div class="card-body p-3 d-flex align-items-center justify-content-between">
                         <div>
-                            <small class="text-muted fw-bold text-uppercase d-block" style="font-size: 0.75rem; letter-spacing: 0.5px;">Part Salah <span class="stat-date-label">Hari Ini</span></small>
-                            <h2 class="mb-0 fw-bold mt-1" id="statTodayPartSalah" style="color: #6f42c1;">{{ number_format($todayPartSalahCount ?? 0) }}</h2>
-                            <small class="text-muted" style="font-size: 0.75rem;">Laporan Kategori Salah</small>
+                            <small class="text-muted fw-bold text-uppercase d-block" style="font-size: 0.75rem; letter-spacing: 0.5px;">Total Kategori <span class="stat-date-label">Hari Ini</span></small>
+                            <h2 class="mb-0 fw-bold mt-1 text-warning" id="statTodayTotalKategori">{{ number_format(($todayPartKurangCount ?? 0) + ($todayPartKosongCount ?? 0) + ($todayPartSalahCount ?? 0) + ($todayPartNgCount ?? 0)) }}</h2>
+                            <div class="d-flex flex-wrap gap-1 mt-2">
+                                <span class="badge bg-warning text-dark">Kurang: <strong id="statTodayPartKurang">{{ number_format($todayPartKurangCount ?? 0) }}</strong></span>
+                                <span class="badge bg-danger">Kosong: <strong id="statTodayPartKosong">{{ number_format($todayPartKosongCount ?? 0) }}</strong></span>
+                                <span class="badge text-white" style="background-color:#6f42c1;">Salah: <strong id="statTodayPartSalah">{{ number_format($todayPartSalahCount ?? 0) }}</strong></span>
+                                <span class="badge bg-dark">NG: <strong id="statTodayPartNg">{{ number_format($todayPartNgCount ?? 0) }}</strong></span>
+                            </div>
                         </div>
-                        <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 50px; height: 50px; background-color: rgba(111, 66, 193, 0.12); color: #6f42c1;">
+                        <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 50px; height: 50px; background-color: rgba(255, 193, 7, 0.15); color: #e0a800;">
                             <i class="fas fa-exclamation-triangle fa-2x"></i>
                         </div>
                     </div>
@@ -304,12 +312,14 @@
                     @foreach($membersByArea as $areaKey => $membersList)
                     @php
                         $activeCountInThisArea = collect($membersList)->filter(function($item) {
-                            return ($item['unit_selesai'] ?? 0) > 0 || ($item['part_selesai'] ?? 0) > 0 || ($item['part_kurang'] ?? 0) > 0;
+                            return ($item['unit_selesai'] ?? 0) > 0 || ($item['part_selesai'] ?? 0) > 0
+                                || ($item['part_kurang'] ?? 0) > 0 || ($item['part_kosong'] ?? 0) > 0
+                                || ($item['part_salah'] ?? 0) > 0 || ($item['part_ng'] ?? 0) > 0;
                         })->count();
                         $hasActiveInitialMember = $activeCountInThisArea > 0;
                     @endphp
-                    <div class="col-12 col-md-6 col-lg-4 area-card-col {{ !$hasActiveInitialMember ? 'd-none' : '' }}" data-area="{{ $areaKey }}">
-                        <div class="member-area-card p-3 h-100">
+                    <div class="col-12 area-card-col {{ !$hasActiveInitialMember ? 'd-none' : '' }}" data-area="{{ $areaKey }}">
+                        <div class="member-area-card p-3">
                             <div class="d-flex align-items-center justify-content-between border-bottom pb-2 mb-2">
                                 <span class="area-badge-title">
                                     <i class="fas fa-map-marker-alt me-1"></i>{{ ucwords(str_replace('_', ' ', $areaKey)) }}
@@ -318,12 +328,14 @@
                                     <span class="area-active-count">{{ $activeCountInThisArea }}</span> Member
                                 </span>
                             </div>
-                            <div class="d-flex flex-column gap-2 member-list-wrapper">
+                            <div class="d-flex flex-wrap gap-2 member-list-wrapper">
                                 @foreach($membersList as $m)
                                 @php
-                                    $isZero = (($m['unit_selesai'] ?? 0) == 0 && ($m['part_selesai'] ?? 0) == 0 && ($m['part_kurang'] ?? 0) == 0);
+                                    $isZero = (($m['unit_selesai'] ?? 0) == 0 && ($m['part_selesai'] ?? 0) == 0
+                                        && ($m['part_kurang'] ?? 0) == 0 && ($m['part_kosong'] ?? 0) == 0
+                                        && ($m['part_salah'] ?? 0) == 0 && ($m['part_ng'] ?? 0) == 0);
                                 @endphp
-                                <div class="d-flex align-items-start gap-2 p-2 rounded hover-bg border member-item-row {{ $isZero ? 'd-none' : '' }}" data-nik="{{ $m['nik'] }}" style="background-color: #fafbfc;">
+                                <div class="d-flex align-items-start gap-2 p-2 rounded hover-bg border member-item-row {{ $isZero ? 'd-none' : '' }}" data-nik="{{ $m['nik'] }}" style="background-color: #fafbfc; width: 280px; flex: 0 0 auto;">
                                     @if(!empty($m['photo']))
                                         <img src="{{ $m['photo'] }}" alt="{{ $m['nama'] }}" class="member-profile-thumb mt-1" onerror="this.onerror=null; this.src=''; this.className='member-profile-thumb-placeholder mt-1'; this.innerHTML='{{ strtoupper(substr($m['nama'], 0, 1)) }}';">
                                     @else
@@ -332,18 +344,33 @@
                                         </div>
                                     @endif
                                     <div class="overflow-hidden flex-grow-1">
-                                        <strong class="d-block text-truncate text-dark mb-1" style="font-size: 0.9rem;" title="{{ $m['nama'] }}">
-                                            {{ $m['nama'] }}
-                                        </strong>
+                                        <div class="d-flex justify-content-between align-items-center mb-1 gap-1">
+                                            <strong class="text-truncate text-dark" style="font-size: 0.9rem;" title="{{ $m['nama'] }}">
+                                                {{ $m['nama'] }}
+                                            </strong>
+                                            <span class="badge bg-danger rounded-pill flex-shrink-0 member-total-kesalahan-val" data-nik="{{ $m['nik'] }}" title="Total Kesalahan">{{ ($m['part_kurang'] ?? 0) + ($m['part_kosong'] ?? 0) + ($m['part_salah'] ?? 0) + ($m['part_ng'] ?? 0) }}</span>
+                                        </div>
+                                        <div class="d-flex flex-wrap gap-1">
+                                            <span class="member-stat-badge bg-warning text-dark" title="Part Kurang">
+                                                <i class="fas fa-minus-circle"></i> Kurang: <strong class="member-kurang-val" data-nik="{{ $m['nik'] }}">{{ $m['part_kurang'] ?? 0 }}</strong>
+                                            </span>
+                                            <span class="member-stat-badge bg-danger text-white" title="Part Kosong">
+                                                <i class="fas fa-times-circle"></i> Kosong: <strong class="member-kosong-val" data-nik="{{ $m['nik'] }}">{{ $m['part_kosong'] ?? 0 }}</strong>
+                                            </span>
+                                            <span class="member-stat-badge text-white" style="background-color:#6f42c1;" title="Part Salah">
+                                                <i class="fas fa-exclamation-triangle"></i> Salah: <strong class="member-salah-val" data-nik="{{ $m['nik'] }}">{{ $m['part_salah'] ?? 0 }}</strong>
+                                            </span>
+                                            <span class="member-stat-badge bg-dark text-white" title="Part NG">
+                                                <i class="fas fa-ban"></i> NG: <strong class="member-ng-val" data-nik="{{ $m['nik'] }}">{{ $m['part_ng'] ?? 0 }}</strong>
+                                            </span>
+                                        </div>
+                                        <hr class="my-1">
                                         <div class="d-flex flex-wrap gap-1">
                                             <span class="member-stat-badge badge-unit" title="Unit Selesai">
                                                 <i class="fas fa-check-circle"></i> Unit: <strong class="member-unit-val" data-nik="{{ $m['nik'] }}">{{ $m['unit_selesai'] ?? 0 }}</strong>
                                             </span>
                                             <span class="member-stat-badge badge-part" title="Part Selesai (Scanned)">
                                                 <i class="fas fa-boxes"></i> Part: <strong class="member-part-val" data-nik="{{ $m['nik'] }}">{{ $m['part_selesai'] ?? 0 }}</strong>
-                                            </span>
-                                            <span class="member-stat-badge badge-kurang" title="Part Kurang">
-                                                <i class="fas fa-exclamation-circle"></i> Kurang: <strong class="member-kurang-val" data-nik="{{ $m['nik'] }}">{{ $m['part_kurang'] ?? 0 }}</strong>
                                             </span>
                                         </div>
                                     </div>
@@ -391,6 +418,7 @@
                             <option value="kosong">Kosong</option>
                             <option value="kurang">Kurang</option>
                             <option value="salah">Salah</option>
+                            <option value="ng">NG</option>
                         </select>
                     </div>
                     <div class="col-12 col-sm-6 col-md-3 col-lg-2">
@@ -426,15 +454,15 @@
                             <tr>
                                 <th>No</th>
                                 <th>Member Marshalling</th>
-                                <th>Seq Record</th>
+                                <th>Seq</th>
                                 <th>Time Record</th>
                                 <th>Type</th>
                                 <th>Area</th>
-                                <th>Waktu Komentar</th>
-                                <th>Reporter NIK</th>
+                                <th>Time Report</th>
                                 <th>Reporter Nama</th>
-                                <th>Kategori</th>
-                                <th>Catatan Part Kurang</th>
+                                <th>Kate<br>gori</th>
+                                <th>Part Kurang</th>
+                                <th>Nama Part</th>
                                 <th>Status</th>
                             </tr>
                         </thead>
@@ -533,10 +561,10 @@
                 { data: 'type_record', name: 'type_record' },
                 { data: 'area_record', name: 'area_record' },
                 { data: 'comment_time', name: 'comment_time' },
-                { data: 'reporter_nik', name: 'reporter_nik' },
                 { data: 'reporter_name', name: 'reporter_name' },
                 { data: 'category_badge', name: 'category' },
                 { data: 'comment', name: 'comment' },
+                { data: 'part_name', name: 'part_name', className: 'col-part-name', orderable: false, searchable: false },
                 { data: 'status_badge', name: 'status_badge', orderable: false, searchable: false }
             ]
         });
@@ -579,22 +607,41 @@
                             // Update nilai tiap member dan atur visibilitas
                             $('.member-item-row').each(function() {
                                 var nik = $(this).data('nik');
-                                var s = res.member_stats[nik];
-                                var unitVal = (s && s.unit_selesai !== undefined) ? parseInt(s.unit_selesai) : 0;
-                                var partVal = (s && s.part_selesai !== undefined) ? parseInt(s.part_selesai) : 0;
-                                var kurangVal = (s && s.part_kurang !== undefined) ? parseInt(s.part_kurang) : 0;
+                                var s = res.member_stats[nik] || {};
+                                var unitVal = parseInt(s.unit_selesai || 0, 10);
+                                var partVal = parseInt(s.part_selesai || 0, 10);
+                                var kurangVal = parseInt(s.part_kurang || 0, 10);
+                                var kosongVal = parseInt(s.part_kosong || 0, 10);
+                                var salahVal = parseInt(s.part_salah || 0, 10);
+                                var ngVal = parseInt(s.part_ng || 0, 10);
+                                var totalKesalahan = kurangVal + kosongVal + salahVal + ngVal;
 
                                 $(this).find('.member-unit-val').text(unitVal);
                                 $(this).find('.member-part-val').text(partVal);
                                 $(this).find('.member-kurang-val').text(kurangVal);
+                                $(this).find('.member-kosong-val').text(kosongVal);
+                                $(this).find('.member-salah-val').text(salahVal);
+                                $(this).find('.member-ng-val').text(ngVal);
+                                $(this).find('.member-total-kesalahan-val').text(totalKesalahan);
 
-                                // Sembunyikan jika ketiga datanya bernilai 0
-                                if (unitVal === 0 && partVal === 0 && kurangVal === 0) {
+                                if (unitVal === 0 && partVal === 0 && totalKesalahan === 0) {
                                     $(this).addClass('d-none');
                                 } else {
                                     $(this).removeClass('d-none');
                                     totalVisibleMembers++;
                                 }
+                            });
+
+                            // Urutkan ulang card member di tiap area berdasarkan total kesalahan terbanyak
+                            $('.member-list-wrapper').each(function() {
+                                var $wrap = $(this);
+                                var items = $wrap.children('.member-item-row').get();
+                                items.sort(function(a, b) {
+                                    var ta = parseInt($(a).find('.member-total-kesalahan-val').text(), 10) || 0;
+                                    var tb = parseInt($(b).find('.member-total-kesalahan-val').text(), 10) || 0;
+                                    return tb - ta;
+                                });
+                                $.each(items, function(_, el) { $wrap.append(el); });
                             });
 
                             // Update tiap kolom card area: sembunyikan jika tidak ada member aktif di dalamnya

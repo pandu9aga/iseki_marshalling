@@ -438,11 +438,39 @@ class RecordController extends Controller
                         return '<span class="badge bg-danger">Kosong</span>';
                     } elseif ($cat === 'salah') {
                         return '<span class="badge bg-purple text-white" style="background-color:#6f42c1;">Salah</span>';
+                    } elseif ($cat === 'ng') {
+                        return '<span class="badge bg-dark text-white">NG</span>';
                     }
                     return '<span class="badge bg-warning text-dark">Kurang</span>';
                 })
                 ->addColumn('comment', function ($row) {
-                    return e($row->comment);
+                    $lines = array_map(fn ($s) => e(trim($s)), explode(',', (string) $row->comment));
+                    return '<div style="font-size:11.5px; line-height:1.25;">' . implode('<br>', $lines) . '</div>';
+                })
+                ->addColumn('part_name', function ($row) {
+                    static $partNameCache = [];
+                    $parts = explode(',', (string) $row->comment);
+                    $codeRack = isset($parts[1]) ? strtoupper(trim($parts[1])) : '';
+                    if ($codeRack === '') {
+                        return '-';
+                    }
+                    $cacheKey = ($row->id_record ?? '0') . '|' . $codeRack;
+                    if (array_key_exists($cacheKey, $partNameCache)) {
+                        return $partNameCache[$cacheKey];
+                    }
+                    $name = null;
+                    if ($row->id_record) {
+                        $name = DB::table('record_lists')
+                            ->where('Id_Record', $row->id_record)
+                            ->where('Code_Rack', $codeRack)
+                            ->value('Name_Part');
+                    }
+                    if (!$name) {
+                        $name = DB::table('marshallings')
+                            ->where('Code_Rack', $codeRack)
+                            ->value('Name_Part');
+                    }
+                    return $partNameCache[$cacheKey] = $name ?: '-';
                 })
                 ->addColumn('status_badge', function ($row) {
                     if ($row->status === 'oke') {
@@ -450,7 +478,7 @@ class RecordController extends Controller
                     }
                     return '<span class="badge bg-warning text-dark">Pending</span>';
                 })
-                ->rawColumns(['category_badge', 'status_badge'])
+                ->rawColumns(['category_badge', 'comment', 'status_badge'])
                 ->make(true);
         }
 
@@ -489,7 +517,10 @@ class RecordController extends Controller
 
             // Cegah duplikasi member dalam area yang sama
             if (!isset($membersByArea[$areaKey][$emp->nik])) {
-                $stat = $memberStats[$emp->nik] ?? ['unit_selesai' => 0, 'part_selesai' => 0, 'part_kurang' => 0];
+                $stat = $memberStats[$emp->nik] ?? [
+                    'unit_selesai' => 0, 'part_selesai' => 0,
+                    'part_kurang' => 0, 'part_kosong' => 0, 'part_salah' => 0, 'part_ng' => 0,
+                ];
                 $membersByArea[$areaKey][$emp->nik] = [
                     'id'           => $emp->id,
                     'nik'          => $emp->nik,
@@ -498,27 +529,39 @@ class RecordController extends Controller
                     'unit_selesai' => $stat['unit_selesai'],
                     'part_selesai' => $stat['part_selesai'],
                     'part_kurang'  => $stat['part_kurang'],
+                    'part_kosong'  => $stat['part_kosong'],
+                    'part_salah'      => $stat['part_salah'],
+                    'part_ng'         => $stat['part_ng'],
+                    'total_kesalahan' => ($stat['part_kurang'] ?? 0) + ($stat['part_kosong'] ?? 0) + ($stat['part_salah'] ?? 0) + ($stat['part_ng'] ?? 0),
                 ];
             }
         }
 
-        // 1. Perolehan unit (record) yang selesai hari ini:
-        // Record hari ini yang seluruh recordLists-nya memiliki Time_Record != null
-        $todayDoneRecords = Record::with('recordLists')
-            ->whereDate('Time_Record', $today)
-            ->get()
-            ->filter(fn($r) => $r->recordLists->isNotEmpty() && $r->recordLists->every(fn($rl) => $rl->Time_Record !== null))
-            ->count();
+        // Urutkan member per area berdasarkan total_kesalahan terbanyak (descending)
+        foreach ($membersByArea as $areaKey => $list) {
+            uasort($list, fn ($a, $b) => ($b['total_kesalahan'] ?? 0) <=> ($a['total_kesalahan'] ?? 0));
+            $membersByArea[$areaKey] = $list;
+        }
 
-        // 2. Jumlah keseluruhan record list (part yang selesai discan) hari ini
-        $todayRecordListsCount = Record_List::whereNotNull('Time_Record')
-            ->whereDate('Time_Record', $today)
-            ->count();
+        // 1. Perolehan unit (record) yang selesai hari ini (berdasarkan waktu part terakhir):
+        $todayDoneRecords = count($this->completedRecordIdsForDate($today));
 
-        // 3. Jumlah part salah hari ini (dari tabel part_kurangs category = 'salah' pada hari ini)
-        $todayPartSalahCount = \App\Models\PartKurang::whereDate('comment_time', $today)
-            ->where('category', 'salah')
-            ->count();
+        // 2. Jumlah keseluruhan record list (part yang selesai discan) hari ini (disamakan dengan Dashboard)
+        $todayDashboardIds = $this->dashboardRecordIdsForDate($today);
+        $todayRecordListsCount = empty($todayDashboardIds)
+            ? 0
+            : Record_List::whereIn('Id_Record', $todayDashboardIds)->whereNotNull('Time_Record')->count();
+
+        // 3. Jumlah per kategori hari ini (dari tabel part_kurangs pada hari ini)
+        $todayCats = \App\Models\PartKurang::whereDate('comment_time', $today)
+            ->selectRaw('LOWER(COALESCE(category, "kurang")) as cat, COUNT(*) as total')
+            ->groupBy('cat')
+            ->pluck('total', 'cat');
+
+        $todayPartSalahCount = (int) ($todayCats['salah'] ?? 0);
+        $todayPartKurangCount = (int) ($todayCats['kurang'] ?? 0);
+        $todayPartKosongCount = (int) ($todayCats['kosong'] ?? 0);
+        $todayPartNgCount = (int) ($todayCats['ng'] ?? 0);
 
         return view('admin.records.part-kurang', compact(
             'marshallingMembers',
@@ -527,8 +570,66 @@ class RecordController extends Controller
             'membersByArea',
             'todayDoneRecords',
             'todayRecordListsCount',
-            'todayPartSalahCount'
+            'todayPartSalahCount',
+            'todayPartKurangCount',
+            'todayPartKosongCount',
+            'todayPartNgCount'
         ));
+    }
+
+    private function dashboardRecordIdsForDate(string $date): array
+    {
+        $today = now()->format('Y-m-d');
+        $startOfDay = $date . ' 00:00:00';
+        $endOfDay = $date . ' 23:59:59';
+
+        $candidateIds = DB::table('record_lists')
+            ->whereBetween('Time_Record', [$startOfDay, $endOfDay])
+            ->distinct()
+            ->pluck('Id_Record');
+
+        $matchedIds = $candidateIds->isEmpty()
+            ? collect()
+            : DB::table('record_lists')
+                ->select('Id_Record')
+                ->whereIn('Id_Record', $candidateIds)
+                ->groupBy('Id_Record')
+                ->havingRaw('MAX(Time_Record) BETWEEN ? AND ?', [$startOfDay, $endOfDay])
+                ->pluck('Id_Record');
+
+        if ($date === $today) {
+            $inProgressIds = DB::table('record_lists')
+                ->whereNull('Time_Record')
+                ->distinct()
+                ->pluck('Id_Record');
+            return $matchedIds->merge($inProgressIds)->unique()->values()->all();
+        }
+
+        return $matchedIds->all();
+    }
+
+    private function completedRecordIdsForDate(string $date): array
+    {
+        $startOfDay = $date . ' 00:00:00';
+        $endOfDay = $date . ' 23:59:59';
+
+        $candidateIds = DB::table('record_lists')
+            ->whereBetween('Time_Record', [$startOfDay, $endOfDay])
+            ->distinct()
+            ->pluck('Id_Record');
+
+        if ($candidateIds->isEmpty()) {
+            return [];
+        }
+
+        return DB::table('record_lists')
+            ->select('Id_Record')
+            ->whereIn('Id_Record', $candidateIds)
+            ->groupBy('Id_Record')
+            ->havingRaw('SUM(CASE WHEN Time_Record IS NULL THEN 1 ELSE 0 END) = 0')
+            ->havingRaw('MAX(Time_Record) BETWEEN ? AND ?', [$startOfDay, $endOfDay])
+            ->pluck('Id_Record')
+            ->all();
     }
 
     private function calculateMemberAreaStats($uniqueNiks, $employeesByNik, ?string $date = null): array
@@ -542,6 +643,9 @@ class RecordController extends Controller
                 'unit_selesai' => 0,
                 'part_selesai' => 0,
                 'part_kurang'  => 0,
+                'part_kosong'  => 0,
+                'part_salah'   => 0,
+                'part_ng'      => 0,
             ];
             $emp = $employeesByNik->get($nik);
             if ($emp) {
@@ -554,40 +658,58 @@ class RecordController extends Controller
             return $stats;
         }
 
-        // 1. Unit selesai per member (Record yang semua recordLists-nya memiliki Time_Record != null)
-        $recordsQuery = Record::with('recordLists')
-            ->whereIn('Id_User', $employeeIds);
+        // 1. Unit selesai per member (berdasarkan waktu part terakhir)
         if (!empty($date)) {
-            $recordsQuery->whereDate('Time_Record', $date);
-        }
-        $records = $recordsQuery->get();
-
-        foreach ($records as $r) {
-            if ($r->recordLists->isNotEmpty() && $r->recordLists->every(fn($rl) => $rl->Time_Record !== null)) {
+            $completedIds = $this->completedRecordIdsForDate($date);
+            $records = empty($completedIds)
+                ? collect()
+                : Record::whereIn('Id_Record', $completedIds)->whereIn('Id_User', $employeeIds)->get(['Id_Record', 'Id_User']);
+            foreach ($records as $r) {
                 $nik = $nikByEmpId[$r->Id_User] ?? null;
                 if ($nik && isset($stats[$nik])) {
                     $stats[$nik]['unit_selesai']++;
                 }
             }
+        } else {
+            $records = Record::with('recordLists')->whereIn('Id_User', $employeeIds)->get();
+            foreach ($records as $r) {
+                if ($r->recordLists->isNotEmpty() && $r->recordLists->every(fn($rl) => $rl->Time_Record !== null)) {
+                    $nik = $nikByEmpId[$r->Id_User] ?? null;
+                    if ($nik && isset($stats[$nik])) {
+                        $stats[$nik]['unit_selesai']++;
+                    }
+                }
+            }
         }
 
-        // 2. Part selesai per member: jumlah item recordLists yang discan (Time_Record != null)
-        $partsQuery = Record_List::whereNotNull('Time_Record')
-            ->whereHas('record', function ($q) use ($employeeIds, $date) {
-                $q->whereIn('Id_User', $employeeIds);
-                if (!empty($date)) {
-                    $q->whereDate('Time_Record', $date);
-                }
-            })
-            ->with('record:Id_Record,Id_User');
-        $partLists = $partsQuery->get(['Id_Record_List', 'Id_Record']);
+        // 2. Part selesai per member: disamakan dengan Dashboard (dari record yang masuk pada tanggal terpilih)
+        $partsQuery = DB::table('record_lists')
+            ->join('records', 'records.Id_Record', '=', 'record_lists.Id_Record')
+            ->whereNotNull('record_lists.Time_Record')
+            ->where(function ($q) use ($employeeIds) {
+                $q->whereIn('record_lists.Assigned_To', $employeeIds)
+                  ->orWhere(function ($q2) use ($employeeIds) {
+                      $q2->whereNull('record_lists.Assigned_To')
+                         ->whereIn('records.Id_User', $employeeIds);
+                  });
+            });
+        if (!empty($date)) {
+            $dashIds = $this->dashboardRecordIdsForDate($date);
+            if (empty($dashIds)) {
+                $partsQuery->whereRaw('1 = 0');
+            } else {
+                $partsQuery->whereIn('record_lists.Id_Record', $dashIds);
+            }
+        }
+        $partCounts = $partsQuery
+            ->selectRaw('COALESCE(record_lists.Assigned_To, records.Id_User) as scanner_id, COUNT(*) as total')
+            ->groupBy('scanner_id')
+            ->pluck('total', 'scanner_id');
 
-        foreach ($partLists as $pl) {
-            if ($pl->record) {
-                $nik = $nikByEmpId[$pl->record->Id_User] ?? null;
-                if ($nik && isset($stats[$nik])) {
-                    $stats[$nik]['part_selesai']++;
-                }
+        foreach ($partCounts as $scannerId => $total) {
+            $nik = $nikByEmpId[$scannerId] ?? null;
+            if ($nik && isset($stats[$nik])) {
+                $stats[$nik]['part_selesai'] += (int) $total;
             }
         }
 
@@ -599,7 +721,7 @@ class RecordController extends Controller
         if (!empty($date)) {
             $pkQuery->whereDate('comment_time', $date);
         }
-        $partKurangItems = $pkQuery->get(['id_user', 'member_nik']);
+        $partKurangItems = $pkQuery->get(['id_user', 'member_nik', 'category']);
 
         foreach ($partKurangItems as $pk) {
             $nik = null;
@@ -609,7 +731,16 @@ class RecordController extends Controller
                 $nik = $nikByEmpId[$pk->id_user];
             }
             if ($nik && isset($stats[$nik])) {
-                $stats[$nik]['part_kurang']++;
+                $cat = strtolower($pk->category ?? 'kurang');
+                if ($cat === 'kosong') {
+                    $stats[$nik]['part_kosong']++;
+                } elseif ($cat === 'salah') {
+                    $stats[$nik]['part_salah']++;
+                } elseif ($cat === 'ng') {
+                    $stats[$nik]['part_ng']++;
+                } else {
+                    $stats[$nik]['part_kurang']++;
+                }
             }
         }
 
@@ -620,21 +751,25 @@ class RecordController extends Controller
     {
         $date = $request->filter_date;
 
-        // 1. Perolehan unit (record) yang selesai pada tanggal filter (atau semua jika kosong)
-        $recordsQuery = Record::with('recordLists');
+        // 1. Perolehan unit (record) yang selesai pada tanggal filter (berdasarkan waktu part terakhir)
         if (!empty($date)) {
-            $recordsQuery->whereDate('Time_Record', $date);
+            $doneRecords = count($this->completedRecordIdsForDate($date));
+        } else {
+            $doneRecords = Record::with('recordLists')
+                ->get()
+                ->filter(fn($r) => $r->recordLists->isNotEmpty() && $r->recordLists->every(fn($rl) => $rl->Time_Record !== null))
+                ->count();
         }
-        $doneRecords = $recordsQuery->get()
-            ->filter(fn($r) => $r->recordLists->isNotEmpty() && $r->recordLists->every(fn($rl) => $rl->Time_Record !== null))
-            ->count();
 
-        // 2. Jumlah keseluruhan record list (part yang selesai discan) pada tanggal filter
-        $recordListsQuery = Record_List::whereNotNull('Time_Record');
+        // 2. Jumlah keseluruhan record list (part yang selesai discan) disamakan dengan Dashboard
         if (!empty($date)) {
-            $recordListsQuery->whereDate('Time_Record', $date);
+            $dashIds = $this->dashboardRecordIdsForDate($date);
+            $recordListsCount = empty($dashIds)
+                ? 0
+                : Record_List::whereIn('Id_Record', $dashIds)->whereNotNull('Time_Record')->count();
+        } else {
+            $recordListsCount = Record_List::whereNotNull('Time_Record')->count();
         }
-        $recordListsCount = $recordListsQuery->count();
 
         // 3. Jumlah part salah pada tanggal filter
         $partSalahQuery = \App\Models\PartKurang::where('category', 'salah');
