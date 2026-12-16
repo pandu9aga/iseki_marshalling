@@ -915,15 +915,63 @@ class RecordController extends Controller
             return response()->json(['notifications' => []]);
         }
 
-        $items = \App\Models\PartKurang::where(function($q) use ($member) {
-                $q->where('id_user', $member->id);
-                if (!empty($member->nik)) {
-                    $q->orWhere('member_nik', (string)$member->nik);
-                }
-            })
-            ->where('status', 'pending')
+        $allPending = \App\Models\PartKurang::where('status', 'pending')
             ->orderBy('comment_time', 'desc')
             ->get();
+
+        if ($allPending->isEmpty()) {
+            return response()->json(['notifications' => []]);
+        }
+
+        $myAreas = $member->registeredAreas()->toArray();
+        $today = now()->format('Y-m-d');
+
+        $items = $allPending->filter(function ($pk) use ($member, $myAreas, $today) {
+            $isMine = ($pk->id_user == $member->id)
+                || (!empty($member->nik) && (string) $pk->member_nik === (string) $member->nik);
+
+            if ($isMine) {
+                return true;
+            }
+
+            // Hanya alihkan ke member lain di area yang sama jika pemilik asli tidak masuk hari ini
+            if (empty($myAreas) || !in_array($pk->area, $myAreas, true)) {
+                return false;
+            }
+
+            $ownerId = $pk->id_user;
+            if (!$ownerId) {
+                return false;
+            }
+
+            $isOwnerAbsent = \Illuminate\Support\Facades\Cache::remember(
+                "absensi_absent:{$today}:{$ownerId}",
+                300,
+                fn () => DB::connection('rifa')
+                    ->table('absensis')
+                    ->where('employee_id', $ownerId)
+                    ->whereDate('tanggal', $today)
+                    ->whereNotIn('kategori', ['T', 'IK'])
+                    ->exists()
+            );
+
+            if (!$isOwnerAbsent) {
+                return false;
+            }
+
+            // Lock eksklusif 20 detik agar tidak pernah double ke lebih dari 1 akun
+            $lockKey = "pk_notif_holder:{$pk->id}";
+            if (\Illuminate\Support\Facades\Cache::add($lockKey, $member->id, now()->addSeconds(20))) {
+                return true;
+            }
+
+            if ((int) \Illuminate\Support\Facades\Cache::get($lockKey) === (int) $member->id) {
+                \Illuminate\Support\Facades\Cache::put($lockKey, $member->id, now()->addSeconds(20));
+                return true;
+            }
+
+            return false;
+        })->values();
 
         $reporterNiks = $items->pluck('perakitan_nik')->filter()->unique();
         $employees = DB::connection('rifa')->table('employees')
@@ -987,16 +1035,16 @@ class RecordController extends Controller
             return response()->json(['success' => false, 'message' => 'Unauthorized'], 401);
         }
 
-        $partKurang = \App\Models\PartKurang::where('id', $id)
-            ->where(function ($q) use ($member) {
-                $q->where('id_user', $member->id);
-                if (!empty($member->nik)) {
-                    $q->orWhere('member_nik', (string) $member->nik);
-                }
-            })
-            ->first();
+        $partKurang = \App\Models\PartKurang::find($id);
 
-        if (!$partKurang) {
+        $isOwner = $partKurang && (
+            $partKurang->id_user == $member->id
+            || (!empty($member->nik) && (string) $partKurang->member_nik === (string) $member->nik)
+        );
+        $isHolder = $partKurang
+            && (int) \Illuminate\Support\Facades\Cache::get("pk_notif_holder:{$partKurang->id}") === (int) $member->id;
+
+        if (!$partKurang || (!$isOwner && !$isHolder)) {
             return response()->json(['success' => false, 'message' => 'Laporan part kurang tidak ditemukan untuk akun Anda.'], 404);
         }
 
@@ -1013,6 +1061,8 @@ class RecordController extends Controller
             'status'        => 'oke',
             'received_time' => now(),
         ]);
+
+        \Illuminate\Support\Facades\Cache::forget("pk_notif_holder:{$partKurang->id}");
 
         return response()->json([
             'success' => true,
