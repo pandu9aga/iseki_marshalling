@@ -598,7 +598,11 @@
                     if (res && res.success) {
                         $('#statTodayDoneRecords').text(res.done_records);
                         $('#statTodayRecordLists').text(res.record_lists_count);
+                        $('#statTodayTotalKategori').text(res.total_kategori_count);
+                        $('#statTodayPartKurang').text(res.part_kurang_count);
+                        $('#statTodayPartKosong').text(res.part_kosong_count);
                         $('#statTodayPartSalah').text(res.part_salah_count);
+                        $('#statTodayPartNg').text(res.part_ng_count);
 
                         if (res.member_stats) {
                             var visibleAreaCount = 0;

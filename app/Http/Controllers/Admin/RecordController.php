@@ -546,11 +546,10 @@ class RecordController extends Controller
         // 1. Perolehan unit (record) yang selesai hari ini (berdasarkan waktu part terakhir):
         $todayDoneRecords = count($this->completedRecordIdsForDate($today));
 
-        // 2. Jumlah keseluruhan record list (part yang selesai discan) hari ini (disamakan dengan Dashboard)
-        $todayDashboardIds = $this->dashboardRecordIdsForDate($today);
-        $todayRecordListsCount = empty($todayDashboardIds)
-            ? 0
-            : Record_List::whereIn('Id_Record', $todayDashboardIds)->whereNotNull('Time_Record')->count();
+        // 2. Jumlah keseluruhan record list (part yang actual discan hari ini)
+        $todayRecordListsCount = Record_List::whereNotNull('Time_Record')
+            ->whereBetween('Time_Record', [$today . ' 00:00:00', $today . ' 23:59:59'])
+            ->count();
 
         // 3. Jumlah per kategori hari ini (dari tabel part_kurangs pada hari ini)
         $todayCats = \App\Models\PartKurang::whereDate('comment_time', $today)
@@ -682,7 +681,7 @@ class RecordController extends Controller
             }
         }
 
-        // 2. Part selesai per member: disamakan dengan Dashboard (dari record yang masuk pada tanggal terpilih)
+        // 2. Part selesai per member: jumlah item recordLists yang actual discan pada tanggal terpilih
         $partsQuery = DB::table('record_lists')
             ->join('records', 'records.Id_Record', '=', 'record_lists.Id_Record')
             ->whereNotNull('record_lists.Time_Record')
@@ -694,12 +693,7 @@ class RecordController extends Controller
                   });
             });
         if (!empty($date)) {
-            $dashIds = $this->dashboardRecordIdsForDate($date);
-            if (empty($dashIds)) {
-                $partsQuery->whereRaw('1 = 0');
-            } else {
-                $partsQuery->whereIn('record_lists.Id_Record', $dashIds);
-            }
+            $partsQuery->whereBetween('record_lists.Time_Record', [$date . ' 00:00:00', $date . ' 23:59:59']);
         }
         $partCounts = $partsQuery
             ->selectRaw('COALESCE(record_lists.Assigned_To, records.Id_User) as scanner_id, COUNT(*) as total')
@@ -761,22 +755,28 @@ class RecordController extends Controller
                 ->count();
         }
 
-        // 2. Jumlah keseluruhan record list (part yang selesai discan) disamakan dengan Dashboard
+        // 2. Jumlah keseluruhan record list (part yang actual discan pada tanggal filter)
+        $recordListsQuery = Record_List::whereNotNull('Time_Record');
         if (!empty($date)) {
-            $dashIds = $this->dashboardRecordIdsForDate($date);
-            $recordListsCount = empty($dashIds)
-                ? 0
-                : Record_List::whereIn('Id_Record', $dashIds)->whereNotNull('Time_Record')->count();
-        } else {
-            $recordListsCount = Record_List::whereNotNull('Time_Record')->count();
+            $recordListsQuery->whereBetween('Time_Record', [$date . ' 00:00:00', $date . ' 23:59:59']);
         }
+        $recordListsCount = $recordListsQuery->count();
 
-        // 3. Jumlah part salah pada tanggal filter
-        $partSalahQuery = \App\Models\PartKurang::where('category', 'salah');
+        // 3. Jumlah per kategori pada tanggal filter
+        $catQuery = \App\Models\PartKurang::query();
         if (!empty($date)) {
-            $partSalahQuery->whereDate('comment_time', $date);
+            $catQuery->whereDate('comment_time', $date);
         }
-        $partSalahCount = $partSalahQuery->count();
+        $catCounts = $catQuery
+            ->selectRaw('LOWER(COALESCE(category, "kurang")) as cat, COUNT(*) as total')
+            ->groupBy('cat')
+            ->pluck('total', 'cat');
+
+        $partKurangCount = (int) ($catCounts['kurang'] ?? 0);
+        $partKosongCount = (int) ($catCounts['kosong'] ?? 0);
+        $partSalahCount = (int) ($catCounts['salah'] ?? 0);
+        $partNgCount = (int) ($catCounts['ng'] ?? 0);
+        $totalKategoriCount = $partKurangCount + $partKosongCount + $partSalahCount;
 
         // 4. Hitung statistik per member
         $memberAreas = \App\Models\MemberArea::orderBy('area')->orderBy('nik')->get();
@@ -793,7 +793,11 @@ class RecordController extends Controller
             'date'               => $date,
             'done_records'       => number_format($doneRecords),
             'record_lists_count' => number_format($recordListsCount),
-            'part_salah_count'   => number_format($partSalahCount),
+            'part_kurang_count'    => number_format($partKurangCount),
+            'part_kosong_count'    => number_format($partKosongCount),
+            'part_salah_count'     => number_format($partSalahCount),
+            'part_ng_count'        => number_format($partNgCount),
+            'total_kategori_count' => number_format($totalKategoriCount),
             'member_stats'       => $memberStats,
         ]);
     }
