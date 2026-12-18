@@ -1069,4 +1069,28 @@ class RecordController extends Controller
             'message' => 'Status part kurang berhasil diubah menjadi Sudah Diterima.',
         ]);
     }
+
+    public function logNgRack(Request $request, $recordListId)
+    {
+        $member = Auth::guard('member')->user();
+        $recordList = Record_List::find($recordListId);
+        if (!$member || !$recordList) {
+            return response()->json(['success' => false], 404);
+        }
+
+        $scanned = trim((string) $request->input('scanned_code_rack', ''));
+        if ($scanned === '') {
+            return response()->json(['success' => false], 422);
+        }
+
+        \App\Models\NgRackLog::create([
+            'id_record'          => $recordList->Id_Record,
+            'id_record_list'     => $recordList->Id_Record_List,
+            'id_user'            => $member->id,
+            'expected_code_rack' => (string) $recordList->Code_Rack,
+            'scanned_code_rack'  => strtoupper($scanned),
+        ]);
+
+        return response()->json(['success' => true]);
+    }
 }

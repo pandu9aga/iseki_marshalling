@@ -40,17 +40,7 @@ class DashboardController extends Controller
         $totalDone = $allRecords->filter(fn($r) => $r->recordLists->every(fn($rl) => $rl->Time_Record !== null))->count();
         $totalProgress = $totalRecords - $totalDone;
 
-        $totalNg = Record_List::where('Mode', 'ai')
-            ->whereNotNull('Time_Record')
-            ->whereColumn('Qty_Record', '!=', 'Qty')
-            ->where(function ($q) {
-                $q->whereNull('Status_Ng')
-                  ->orWhere('Status_Ng', '!=', 'ng_ok');
-            })
-            ->whereHas('record', function ($q) use ($date) {
-                $q->whereDate('Time_Record', $date);
-            })
-            ->count();
+        $totalNg = \App\Models\NgRackLog::whereDate('created_at', $date)->count();
 
         $users = $personIds->isEmpty() ? collect() : Member::whereIn('id', $personIds->all())->get()->keyBy('id');
         $names = $users->pluck('nama', 'id');

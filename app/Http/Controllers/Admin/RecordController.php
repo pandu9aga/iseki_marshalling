@@ -147,25 +147,14 @@ class RecordController extends Controller
     public function ngList(Request $request)
     {
         if ($request->ajax()) {
-            $data = Record_List::with(['record.member'])
-                ->where('Mode', 'ai')
-                ->whereNotNull('Time_Record')
-                ->whereColumn('Qty_Record', '!=', 'Qty')
-                ->where(function ($q) {
-                    $q->whereNull('Status_Ng')
-                      ->orWhere('Status_Ng', '!=', 'ng_ok');
-                })
-                ->orderBy('Time_Record', 'desc');
+            $data = \App\Models\NgRackLog::with(['record', 'recordList', 'member'])
+                ->orderBy('created_at', 'desc');
 
             if ($request->filled('filter_date')) {
-                $data->whereHas('record', function ($q) use ($request) {
-                    $q->whereDate('Time_Record', $request->filter_date);
-                });
+                $data->whereDate('created_at', $request->filter_date);
             }
             if ($request->filled('filter_member')) {
-                $data->whereHas('record', function ($q) use ($request) {
-                    $q->where('Id_User', $request->filter_member);
-                });
+                $data->where('id_user', $request->filter_member);
             }
             if ($request->filled('filter_area')) {
                 $data->whereHas('record', function ($q) use ($request) {
@@ -181,7 +170,7 @@ class RecordController extends Controller
             return datatables($data)
                 ->addIndexColumn()
                 ->addColumn('member_name', function ($row) {
-                    return $row->record && $row->record->member ? $row->record->member->nama : '-';
+                    return $row->member ? $row->member->nama : '-';
                 })
                 ->addColumn('sequence_record', function ($row) {
                     return $row->record ? $row->record->Sequence_No_Record : '-';
@@ -195,8 +184,41 @@ class RecordController extends Controller
                 ->addColumn('area_record', function ($row) {
                     return $row->record ? ucwords(str_replace('_', ' ', $row->record->Area)) : '-';
                 })
+                ->addColumn('Code_Part', function ($row) {
+                    return $row->recordList ? $row->recordList->Code_Part : '-';
+                })
+                ->addColumn('Name_Part', function ($row) {
+                    return $row->recordList ? $row->recordList->Name_Part : '-';
+                })
+                ->addColumn('Box', function ($row) {
+                    return $row->recordList ? $row->recordList->Box : '-';
+                })
+                ->addColumn('expected_location_rack', function ($row) {
+                    static $locCache = [];
+                    $code = strtoupper(trim((string) $row->expected_code_rack));
+                    $loc = $row->recordList ? $row->recordList->Location_Rack : null;
+                    if (!$loc && $code !== '') {
+                        if (!array_key_exists($code, $locCache)) {
+                            $locCache[$code] = DB::table('marshallings')->where('Code_Rack', $code)->value('Location_Rack');
+                        }
+                        $loc = $locCache[$code];
+                    }
+                    return $loc ?: '-';
+                })
+                ->addColumn('scanned_location_rack', function ($row) {
+                    static $locCache = [];
+                    $code = strtoupper(trim((string) $row->scanned_code_rack));
+                    $loc = null;
+                    if ($code !== '') {
+                        if (!array_key_exists($code, $locCache)) {
+                            $locCache[$code] = DB::table('marshallings')->where('Code_Rack', $code)->value('Location_Rack');
+                        }
+                        $loc = $locCache[$code];
+                    }
+                    return $loc ?: '-';
+                })
                 ->addColumn('time_record', function ($row) {
-                    return $row->Time_Record ?? '-';
+                    return $row->created_at ? $row->created_at->format('Y-m-d H:i:s') : '-';
                 })
                 ->make(true);
         }
@@ -445,6 +467,26 @@ class RecordController extends Controller
                 })
                 ->addColumn('comment', function ($row) {
                     $lines = array_map(fn ($s) => e(trim($s)), explode(',', (string) $row->comment));
+                    if (strtolower($row->category ?? 'kurang') === 'kurang' && $row->id_record) {
+                        $parts = explode(',', (string) $row->comment);
+                        $codeRack = isset($parts[1]) ? strtoupper(trim($parts[1])) : '';
+                        $box = preg_match('/Box:\s*([A-Za-z0-9]+)/i', (string) $row->comment, $bm) ? strtoupper(trim($bm[1])) : '';
+                        if ($codeRack !== '') {
+                            static $qtyCache = [];
+                            $cacheKey = $row->id_record . '|' . $codeRack . '|' . $box;
+                            if (!array_key_exists($cacheKey, $qtyCache)) {
+                                $qtyCache[$cacheKey] = DB::table('record_lists')
+                                    ->where('Id_Record', $row->id_record)
+                                    ->where('Code_Rack', $codeRack)
+                                    ->when($box !== '', fn ($q) => $q->where('Box', $box))
+                                    ->value('Qty');
+                            }
+                            if ($qtyCache[$cacheKey] !== null && !empty($lines)) {
+                                $lastIdx = count($lines) - 1;
+                                $lines[$lastIdx] .= ' - ' . e($qtyCache[$cacheKey]);
+                            }
+                        }
+                    }
                     return '<div style="font-size:11.5px; line-height:1.25;">' . implode('<br>', $lines) . '</div>';
                 })
                 ->addColumn('part_name', function ($row) {

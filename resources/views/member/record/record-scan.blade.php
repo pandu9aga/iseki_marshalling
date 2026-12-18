@@ -379,6 +379,7 @@
 <script>
     window.cvReady = false;
     window.expectedQty = {{ $recordList->Qty ?? 0 }};
+    window.currentRecordListId = {{ $recordList->Id_Record_List }};
     window.currentMode = @json($recordList->Mode ?? 'manual');
     window.isPunished = @json($isPunished ?? false);
     var expectedCodeRack = '{{ $recordList->Code_Rack }}'.toUpperCase();
@@ -852,6 +853,7 @@
 
                 // Update variabel JS
                 expectedCodeRack = (p.Code_Rack || '').toUpperCase();
+                window.currentRecordListId = p.Id_Record_List;
                 window.expectedQty = parseInt(p.Qty || 0, 10);
                 window.currentMode = p.Mode || 'manual';
                 locationValue = p.Location_Rack || '';
@@ -920,6 +922,13 @@
         } else {
             $('#Code_Rack').addClass('is-invalid');
             if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
+            // Catat riwayat salah scan rak di background (tanpa mengganggu UI)
+            if (window.currentRecordListId) {
+                $.post('{{ url("member/record/log-ng-rack") }}/' + window.currentRecordListId, {
+                    _token: '{{ csrf_token() }}',
+                    scanned_code_rack: text
+                });
+            }
         }
 
         if (window.isPunished) {

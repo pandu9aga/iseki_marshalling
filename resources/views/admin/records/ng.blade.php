@@ -2,7 +2,10 @@
 
 @section('style')
 <style>
-    #ngTable .badge { font-size: 11px; padding: 3px 6px; }
+    #ngTable { font-size: 11px; }
+    #ngTable th, #ngTable td { padding: 4px 6px !important; vertical-align: middle; }
+    #ngTable th { font-size: 11px; white-space: nowrap; }
+    #ngTable .badge { font-size: 10px; padding: 2px 5px; }
 </style>
 @endsection
 
@@ -17,7 +20,7 @@
                 <div class="row mb-3">
                     <div class="col-md-3">
                         <label>Date</label>
-                        <input type="date" id="filter_date" class="form-control form-control-sm">
+                        <input type="date" id="filter_date" class="form-control form-control-sm" value="{{ now()->format('Y-m-d') }}">
                     </div>
                     <div class="col-md-3">
                         <label>Member</label>
@@ -51,19 +54,24 @@
                     <table id="ngTable" class="table table-bordered table-striped">
                         <thead>
                             <tr>
-                                <th>No</th>
-                                <th>Member</th>
-                                <th>Sequence Record</th>
-                                <th>Type</th>
-                                <th>Qty</th>
-                                <th>Qty Record</th>
-                                <th>Code Part</th>
-                                <th>Name Part</th>
-                                <th>Difference</th>
-                                <th>Box</th>
-                                <th>Area</th>
-                                <th>Production Date</th>
-                                <th>Time Record</th>
+                                <th rowspan="2">No</th>
+                                <th rowspan="2">Member</th>
+                                <th rowspan="2">Seq</th>
+                                <th rowspan="2">Type</th>
+                                <th colspan="2" class="text-center">Rak Seharusnya</th>
+                                <th colspan="2" class="text-center">Rak Ter-scan</th>
+                                <th rowspan="2">Code Part</th>
+                                <th rowspan="2">Name Part</th>
+                                <th rowspan="2">Box</th>
+                                <th rowspan="2">Area</th>
+                                <th rowspan="2">Date</th>
+                                <th rowspan="2">Time Record</th>
+                            </tr>
+                            <tr>
+                                <th>Code</th>
+                                <th>Number</th>
+                                <th>Code</th>
+                                <th>Number</th>
                             </tr>
                         </thead>
                     </table>
@@ -104,16 +112,27 @@
                 }
             },
             columns: [
-                { data: 'DT_RowIndex', name: 'DT_RowIndex', orderable: false, searchable: false },
+                {
+                    data: 'DT_RowIndex',
+                    name: 'DT_RowIndex',
+                    orderable: false,
+                    searchable: false,
+                    render: function(data, type, row, meta) {
+                        var info = meta.settings.json;
+                        var total = info ? (info.recordsFiltered || info.recordsTotal || 0) : 0;
+                        return total > 0 ? (total - meta.settings._iDisplayStart - meta.row) : data;
+                    }
+                },
                 { data: 'member_name', name: 'member_name' },
                 { data: 'sequence_record', name: 'sequence_record' },
                 { data: 'type_record', name: 'type_record' },
-                { data: 'Qty', name: 'Qty' },
-                { data: 'Qty_Record', name: 'Qty_Record' },
-                { data: 'Code_Part', name: 'Code_Part' },
-                { data: 'Name_Part', name: 'Name_Part' },
-                { data: 'Difference', name: 'Difference', render: function(data) { return data ? data.replace(/;/g, '<br>') : '-'; } },
-                { data: 'Box', name: 'Box' },
+                { data: 'expected_code_rack', name: 'expected_code_rack' },
+                { data: 'expected_location_rack', name: 'expected_location_rack', orderable: false, searchable: false },
+                { data: 'scanned_code_rack', name: 'scanned_code_rack' },
+                { data: 'scanned_location_rack', name: 'scanned_location_rack', orderable: false, searchable: false },
+                { data: 'Code_Part', name: 'Code_Part', orderable: false, searchable: false },
+                { data: 'Name_Part', name: 'Name_Part', orderable: false, searchable: false },
+                { data: 'Box', name: 'Box', orderable: false, searchable: false },
                 { data: 'area_record', name: 'area_record' },
                 { data: 'production_date', name: 'production_date' },
                 { data: 'time_record', name: 'time_record' }
