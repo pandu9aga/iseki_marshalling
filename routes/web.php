@@ -73,6 +73,8 @@ Route::middleware('auth:admin')->prefix('admin')->name('admin.')->group(function
     Route::get('records/{record}', [AdminRecordController::class, 'show'])->name('records.show');
     Route::delete('records/{record}', [AdminRecordController::class, 'destroy'])->name('records.destroy');
     Route::get('ng', [AdminRecordController::class, 'ngList'])->name('ng.index');
+    Route::get('ng/stats', [AdminRecordController::class, 'ngStats'])->name('ng.stats');
+    Route::get('ng/export', [AdminRecordController::class, 'exportNg'])->name('ng.export');
     Route::get('ng-detail/{recordList}', [AdminRecordController::class, 'ngDetail'])->name('ng.detail');
     Route::post('record-lists/{recordList}/approve', [AdminRecordController::class, 'approveNg'])->name('record-lists.approve');
     Route::get('empty-part', [AdminRecordController::class, 'emptyPart'])->name('empty-part.index');

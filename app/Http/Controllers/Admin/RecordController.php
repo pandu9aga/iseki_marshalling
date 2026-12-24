@@ -230,6 +230,152 @@ class RecordController extends Controller
         return view('admin.records.ng', compact('members', 'types', 'areas'));
     }
 
+    public function ngStats(Request $request)
+    {
+        $query = \App\Models\NgRackLog::query();
+
+        if ($request->filled('filter_date')) {
+            $query->whereDate('created_at', $request->filter_date);
+        }
+        if ($request->filled('filter_member')) {
+            $query->where('id_user', $request->filter_member);
+        }
+        if ($request->filled('filter_area')) {
+            $query->whereHas('record', function ($q) use ($request) {
+                $q->where('Area', $request->filter_area);
+            });
+        }
+        if ($request->filled('filter_type')) {
+            $query->whereHas('record', function ($q) use ($request) {
+                $q->where('Type', $request->filter_type);
+            });
+        }
+
+        $counts = $query->selectRaw('id_user, COUNT(*) as total')
+            ->groupBy('id_user')
+            ->orderByDesc('total')
+            ->pluck('total', 'id_user');
+
+        if ($counts->isEmpty()) {
+            return response()->json(['members' => []]);
+        }
+
+        $employees = DB::connection('rifa')->table('employees')
+            ->whereIn('id', $counts->keys()->all())
+            ->get(['id', 'nik', 'nama', 'photo_employee'])
+            ->keyBy('id');
+
+        $photoBase = '/iseki_rifa/public/photo_employee';
+        $members = $counts->map(function ($total, $userId) use ($employees, $photoBase) {
+            $emp = $employees->get($userId);
+            return [
+                'id'    => $userId,
+                'nik'   => $emp ? $emp->nik : '-',
+                'nama'  => $emp ? $emp->nama : 'Unknown',
+                'photo' => ($emp && $emp->photo_employee) ? $photoBase . '/' . $emp->photo_employee : null,
+                'total' => (int) $total,
+            ];
+        })->values();
+
+        return response()->json(['members' => $members]);
+    }
+
+    public function exportNg(Request $request)
+    {
+        $query = \App\Models\NgRackLog::with(['record', 'recordList', 'member'])
+            ->orderBy('created_at', 'desc');
+
+        if ($request->filled('filter_date')) {
+            $query->whereDate('created_at', $request->filter_date);
+        }
+        if ($request->filled('filter_member')) {
+            $query->where('id_user', $request->filter_member);
+        }
+        if ($request->filled('filter_area')) {
+            $query->whereHas('record', function ($q) use ($request) {
+                $q->where('Area', $request->filter_area);
+            });
+        }
+        if ($request->filled('filter_type')) {
+            $query->whereHas('record', function ($q) use ($request) {
+                $q->where('Type', $request->filter_type);
+            });
+        }
+
+        $rows = $query->get();
+        $locCache = [];
+        $getLoc = function (?string $code, ?string $fromRecordList = null) use (&$locCache) {
+            if ($fromRecordList) {
+                return $fromRecordList;
+            }
+            $c = strtoupper(trim((string) $code));
+            if ($c === '') {
+                return '-';
+            }
+            if (!array_key_exists($c, $locCache)) {
+                $locCache[$c] = DB::table('marshallings')->where('Code_Rack', $c)->value('Location_Rack');
+            }
+            return $locCache[$c] ?: '-';
+        };
+
+        $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $headers = [
+            'No', 'Member', 'Seq', 'Type',
+            'Rak Seharusnya (Code)', 'Rak Seharusnya (Number)',
+            'Rak Ter-scan (Code)', 'Rak Ter-scan (Number)',
+            'Code Part', 'Name Part', 'Box', 'Area', 'Date', 'Time Record',
+        ];
+        $sheet->fromArray($headers, null, 'A1');
+
+        $rIdx = 2;
+        foreach ($rows as $i => $row) {
+            $sheet->fromArray([
+                $i + 1,
+                $row->member ? $row->member->nama : '-',
+                $row->record ? $row->record->Sequence_No_Record : '-',
+                $row->record ? $row->record->Type : '-',
+                $row->expected_code_rack,
+                $getLoc($row->expected_code_rack, $row->recordList ? $row->recordList->Location_Rack : null),
+                $row->scanned_code_rack,
+                $getLoc($row->scanned_code_rack),
+                $row->recordList ? $row->recordList->Code_Part : '-',
+                $row->recordList ? $row->recordList->Name_Part : '-',
+                $row->recordList ? $row->recordList->Box : '-',
+                $row->record ? ucwords(str_replace('_', ' ', $row->record->Area)) : '-',
+                $row->record ? $row->record->Production_Date_Record : '-',
+                $row->created_at ? $row->created_at->format('Y-m-d H:i:s') : '-',
+            ], null, 'A' . $rIdx);
+            $rIdx++;
+        }
+
+        foreach (range('A', 'N') as $col) {
+            $sheet->getColumnDimension($col)->setAutoSize(true);
+        }
+        $sheet->getStyle('A1:N1')->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'alignment' => [
+                'horizontal' => \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER,
+                'vertical'   => \PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER,
+            ],
+            'fill' => [
+                'fillType'   => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID,
+                'startColor' => ['rgb' => 'F36494'],
+            ],
+        ]);
+        $sheet->setAutoFilter('A1:N' . max(1, $rIdx - 1));
+        $sheet->getSheetView()->setZoomScale(80);
+
+        $filename = 'ng_salah_scan_rak_' . ($request->filter_date ?: date('Y-m-d')) . '.xlsx';
+        $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
+
+        return response()->streamDownload(function () use ($writer) {
+            $writer->save('php://output');
+        }, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
+    }
+
     public function ngDetail($recordListId)
     {
         $recordList = Record_List::with('record.member')->findOrFail($recordListId);

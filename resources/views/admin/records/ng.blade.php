@@ -49,7 +49,13 @@
                             @endforeach
                         </select>
                     </div>
+                    <div class="col-12 mt-2 d-flex justify-content-end">
+                        <button type="button" class="btn btn-success btn-sm fw-bold" onclick="exportNgExcel()">
+                            <i class="fas fa-file-excel me-1"></i> Export Excel
+                        </button>
+                    </div>
                 </div>
+                <div id="ngMemberCardsWrap" class="d-flex flex-wrap gap-2 mb-3"></div>
                 <div class="table-responsive">
                     <table id="ngTable" class="table table-bordered table-striped">
                         <thead>
@@ -145,10 +151,53 @@
             }
         });
 
+        loadNgMemberStats();
+
         $('#filter_date, #filter_member, #filter_area, #filter_type').on('change', function() {
             table.ajax.reload();
+            loadNgMemberStats();
         });
     });
+
+    function loadNgMemberStats() {
+        $.getJSON("{{ route('admin.ng.stats') }}", {
+            filter_date: $('#filter_date').val() || '',
+            filter_member: $('#filter_member').val() || '',
+            filter_area: $('#filter_area').val() || '',
+            filter_type: $('#filter_type').val() || ''
+        }, function(res) {
+            var $wrap = $('#ngMemberCardsWrap');
+            $wrap.empty();
+            var list = (res && res.members) ? res.members : [];
+            list.forEach(function(m) {
+                var initial = (m.nama || '?').charAt(0).toUpperCase();
+                var avatar = m.photo
+                    ? '<img src="' + m.photo + '" alt="" style="width:36px;height:36px;border-radius:50%;object-fit:cover;" onerror="this.outerHTML=\'<div class=\\\'rounded-circle bg-secondary text-white d-flex align-items-center justify-content-center fw-bold\\\' style=\\\'width:36px;height:36px;\\\'>' + initial + '</div>\'">'
+                    : '<div class="rounded-circle bg-secondary text-white d-flex align-items-center justify-content-center fw-bold" style="width:36px;height:36px;">' + initial + '</div>';
+
+                $wrap.append(
+                    '<div class="d-flex align-items-center gap-2 px-3 py-2 border rounded bg-light shadow-sm" style="min-width:210px;">' +
+                        avatar +
+                        '<div class="flex-grow-1 overflow-hidden">' +
+                            '<div class="fw-bold text-dark text-truncate" style="font-size:12px;">' + $('<div>').text(m.nama).html() + '</div>' +
+                            '<div class="text-muted" style="font-size:10.5px;">NIK: ' + $('<div>').text(m.nik).html() + '</div>' +
+                        '</div>' +
+                        '<span class="badge bg-danger rounded-pill fs-6">' + m.total + '</span>' +
+                    '</div>'
+                );
+            });
+        });
+    }
+
+    function exportNgExcel() {
+        var params = $.param({
+            filter_date: $('#filter_date').val() || '',
+            filter_member: $('#filter_member').val() || '',
+            filter_area: $('#filter_area').val() || '',
+            filter_type: $('#filter_type').val() || ''
+        });
+        window.location.href = "{{ route('admin.ng.export') }}?" + params;
+    }
 
     function showNgDetail(data) {
         $.get("{{ url('admin/ng-detail') }}/" + data.Id_Record_List, function(resp) {
