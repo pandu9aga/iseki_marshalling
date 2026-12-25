@@ -554,6 +554,34 @@ class RecordController extends Controller
         // Trigger iseki_efficiency for marshalling area scan when last part is done
         $this->notifyEfficiency($record, $member->id ?? null);
 
+        // Trigger auto-request picking di iseki_scan
+        $areas = Record_List::where('Id_Record', $record->Id_Record)
+            ->pluck('Area')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+        $typeTractor = $record->Type_Tractor ?? '';
+
+        if ($typeTractor !== '' && ! empty($areas)) {
+            dispatch(function () use ($typeTractor, $areas) {
+                try {
+                    $response = Http::connectTimeout(3)->timeout(5)->post('http://192.168.173.201/iseki_scan/api/auto-request-picking', [
+                        'type_tractor' => $typeTractor,
+                        'areas' => $areas,
+                    ]);
+                    if ($response->failed()) {
+                        \Illuminate\Support\Facades\Log::error('auto-request-picking failed (member)', [
+                            'status' => $response->status(),
+                            'body' => $response->body(),
+                        ]);
+                    }
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::error('auto-request-picking exception (member): ' . $e->getMessage());
+                }
+            })->afterResponse();
+        }
+
         return redirect()->route('member.record.create')
             // Pemilik selalu; yang men-scan part terakhir hanya jika belum ada remark (mis. part pemilik diambil alih)
             ->with($isOwner || !$record->Remark
