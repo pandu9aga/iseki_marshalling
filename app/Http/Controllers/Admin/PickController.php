@@ -28,6 +28,22 @@ class PickController extends Controller
         return view('admin.pick.index', compact('areas', 'today'));
     }
 
+    public function records()
+    {
+        $areas = [
+            'main_line'  => 'Main Line (M)',
+            'sub_assy'   => 'Sub Assy (M)',
+            'inspeksi'   => 'Inspeksi (I)',
+            'mowcol'     => 'Mowcol (E)',
+            'transmisi'  => 'Transmisi (W)',
+            'front_axle' => 'Front Axle (W)',
+            'sub_engine' => 'Sub Engine (W)',
+        ];
+        $today = Carbon::today()->format('Y-m-d');
+
+        return view('admin.pick.records', compact('areas', 'today'));
+    }
+
     public function data(Request $request)
     {
         $date = $request->input('date', Carbon::today()->format('Y-m-d'));

@@ -47,6 +47,7 @@ Route::prefix('part-kurang')->name('public.part-kurang.')->group(function () {
 
 Route::middleware('auth:admin')->prefix('admin')->name('admin.')->group(function () {
     Route::get('/pick', [\App\Http\Controllers\Admin\PickController::class, 'index'])->name('pick.index');
+    Route::get('/pick-records', [\App\Http\Controllers\Admin\PickController::class, 'records'])->name('pick.records');
     Route::get('/pick/data', [\App\Http\Controllers\Admin\PickController::class, 'data'])->name('pick.data');
     Route::post('/pick', [\App\Http\Controllers\Admin\PickController::class, 'store'])->name('pick.store');
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');

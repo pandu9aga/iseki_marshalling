@@ -228,10 +228,16 @@
                                 <p class="{{ request()->routeIs('admin.dashboard') ? 'text-primary' : '' }}">Dashboard</p>
                             </a>
                         </li>
-                        <li class="nav-item {{ request()->routeIs('admin.pick.*') ? 'active' : '' }}">
+                        <li class="nav-item {{ request()->routeIs('admin.pick.index') ? 'active' : '' }}">
                             <a href="{{ route('admin.pick.index') }}">
                                 <i class="fas fa-qrcode"></i>
-                                <p class="{{ request()->routeIs('admin.pick.*') ? 'text-primary' : '' }}">Pick</p>
+                                <p class="{{ request()->routeIs('admin.pick.index') ? 'text-primary' : '' }}">Pick</p>
+                            </a>
+                        </li>
+                        <li class="nav-item {{ request()->routeIs('admin.pick.records') ? 'active' : '' }}">
+                            <a href="{{ route('admin.pick.records') }}">
+                                <i class="fas fa-clipboard-list"></i>
+                                <p class="{{ request()->routeIs('admin.pick.records') ? 'text-primary' : '' }}">Pick Record</p>
                             </a>
                         </li>
                         <li class="nav-item {{ request()->routeIs('admin.records.*') && !request()->routeIs('admin.ng.*') ? 'active' : '' }}">
